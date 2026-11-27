@@ -9,7 +9,7 @@ const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({
 const views = {
   folhas:['Folhas de respostas','Configure o cartão-resposta, veja a prévia e imprima em A4.'],
   gabarito:['Gerador de gabarito','Selecione a resposta correta de cada questão e baixe o gabarito.'],
-  formatador:['Formatador de prova','Importe questões de um documento ou cole o texto para preparar uma prova.'],
+  formatador:['Formatador de prova','Envie o Word da avaliação e baixe a prova em PDF com o gabarito.'],
   prova:['Gerador de prova','Monte uma avaliação selecionando questões do seu banco local.'],
   corretor:['Corretor em lote','Corrija cartões do Folha Certa a partir de um PDF ou de imagens digitalizadas.']
 };
@@ -302,27 +302,6 @@ function examLayout(form) {
   $('view').innerHTML='<div class="layout"><section class="panel stack"><label>Título da prova<input id="exam-title" value="Avaliação"></label>'+form+
     '<div class="actions"><button class="primary" id="exam-print">Imprimir ou salvar PDF</button><button id="exam-key">Baixar gabarito TXT</button></div><p id="exam-status" role="status"></p></section>'+
     '<section class="panel"><h2>Prévia da prova</h2><div id="exam-output" class="scroll"></div></section></div>';
-}
-function showTypesetter() {
-  examLayout('<label>Importar documento<input type="file" id="exam-file" accept=".docx,.txt"></label>'+
-    '<label>Questões<textarea id="exam-text" rows="11" placeholder="1. Qual é a capital do Brasil?&#10;A) São Paulo&#10;B) Brasília&#10;C) Salvador&#10;Resposta: B"></textarea></label>'+
-    '<p class="hint">Comece cada questão com um número seguido de ponto. Inclua uma linha “Resposta: A” em cada questão para exportar o gabarito.</p>');
-  const area=$('exam-text');
-  const status=$('exam-status');
-  const file=$('exam-file');
-  const refresh=()=>examActions(parseExam(area.value),$('exam-title').value);
-  $('exam-title').oninput=area.oninput=refresh;
-  file.onchange=async()=>{
-    if(!file.files[0]) return;
-    file.disabled=true;
-    try {
-      area.value=await readDoc(file.files[0]);
-      status.textContent='';
-      if(area.isConnected) refresh();
-    } catch(e) {status.className='error';status.textContent=e.message;}
-    finally {file.disabled=false;file.value='';}
-  };
-  refresh();
 }
 function showBuilder() {
   examLayout('<h2>Banco de questões</h2><label>Adicionar questões<textarea id="bank-input" rows="6" placeholder="1. Enunciado&#10;A) Alternativa&#10;B) Alternativa&#10;C) Alternativa&#10;Resposta: A"></textarea></label>'+
@@ -634,7 +613,7 @@ function route(){
     if(a.hash==='#'+page) a.setAttribute('aria-current','page');
     else a.removeAttribute('aria-current');
   });
-  ({folhas:showSheets,gabarito:showKey,formatador:showTypesetter,prova:showBuilder,corretor:showGrader})[page]();
+  ({folhas:showSheets,gabarito:showKey,formatador:showWordFormatter,prova:showBuilder,corretor:showGrader})[page]();
 }
 addEventListener('hashchange',route);
 route();

@@ -1,0 +1,304 @@
+'use strict';
+
+const examDependencies=['html2canvas','jspdf','jszip','katex'];
+let examStyles;
+function loadExamStyles() {
+  if(!examStyles) {
+    examStyles=new Promise((resolve,reject)=>{
+      const link=document.createElement('link');
+      link.rel='stylesheet';
+      link.href='vendor/exam/katex.css';
+      link.onload=resolve;
+      link.onerror=()=>{
+        link.remove();
+        examStyles=null;
+        reject(new Error('Não foi possível carregar os estilos das fórmulas.'));
+      };
+      document.head.append(link);
+    });
+  }
+  return examStyles;
+}
+
+const examElements=new Set('P DIV SPAN STRONG B EM I U S SUB SUP BR TABLE TBODY THEAD TR TH TD IMG UL OL LI H1 H2 H3 H4 H5 H6 BLOCKQUOTE'.split(' '));
+function safeExamNode(source) {
+  if(source.nodeType===Node.TEXT_NODE) return document.createTextNode(source.textContent);
+  if(source.nodeType!==Node.ELEMENT_NODE) return document.createDocumentFragment();
+  const el=examElements.has(source.tagName)?document.createElement(source.tagName):document.createDocumentFragment();
+  if(source.tagName==='IMG') {
+    const src=source.getAttribute('src');
+    if(!/^data:image\/(png|jpeg|gif|webp|bmp);base64,[a-z0-9+/=]+$/i.test(src||'')) {
+      throw new Error('O Word contém uma imagem em formato incompatível. Use imagens PNG ou JPEG incorporadas.');
+    }
+    el.src=src;
+    el.alt=source.getAttribute('alt')||'';
+  }
+  if(source.tagName==='TD'||source.tagName==='TH') {
+    el.colSpan=source.colSpan;
+    el.rowSpan=source.rowSpan;
+  }
+  for(const child of source.childNodes) el.append(safeExamNode(child));
+  return el;
+}
+
+function typesetExpressions(node) {
+  const walker=document.createTreeWalker(node,NodeFilter.SHOW_TEXT);
+  const nodes=[];
+  while(walker.nextNode()) nodes.push(walker.currentNode);
+  for(const text of nodes) {
+    const pattern=/<expr(?:\s+height\s*=\s*["']\d+%["'])?\s*>([\s\S]*?)<\/expr>/gi;
+    const result=document.createDocumentFragment();
+    let end=0;
+    for(const match of text.data.matchAll(pattern)) {
+      result.append(text.data.slice(end,match.index));
+      const formula=document.createElement('span');
+      try {katex.render(match[1].trim(),formula,{throwOnError:true,trust:false,maxExpand:200,maxSize:8,output:'html'});}
+      catch {throw new Error('Fórmula inválida: '+match[1].slice(0,80));}
+      result.append(formula);
+      end=match.index+match[0].length;
+    }
+    if(end){result.append(text.data.slice(end));text.replaceWith(result);}
+  }
+}
+
+function removeExamPrefix(node,pattern) {
+  const walker=document.createTreeWalker(node,NodeFilter.SHOW_TEXT);
+  let remaining=node.textContent.match(pattern)?.[0].length||0;
+  while(remaining&&walker.nextNode()) {
+    const text=walker.currentNode;
+    const count=Math.min(remaining,text.length);
+    text.deleteData(0,count);
+    remaining-=count;
+  }
+}
+function removeExamSuffix(node,length) {
+  const walker=document.createTreeWalker(node,NodeFilter.SHOW_TEXT);
+  const texts=[];
+  while(walker.nextNode()) texts.push(walker.currentNode);
+  for(const text of texts.reverse()) {
+    const count=Math.min(length,text.length);
+    text.deleteData(text.length-count,count);
+    length-=count;
+    if(!length) break;
+  }
+}
+
+function parseTaggedExam(html) {
+  const body=new DOMParser().parseFromString(html,'text/html').body;
+  const questions=[];
+  let question, group, decoration;
+  for(const raw of body.children) {
+    const text=raw.textContent.trim();
+    const marker=text.match(/^\[(?:question|quest[aã]o)(?:\s+(\d+))?\]$/i);
+    if(marker) {
+      question={number:marker[1]?Number(marker[1]):questions.length+1,blocks:[],alternatives:[]};
+      questions.push(question);
+      group=null;
+      decoration=null;
+      continue;
+    }
+    if(!question) continue;
+    const alternatives=text.match(/^\[alternatives([12])?\]$/i);
+    if(alternatives) {
+      if(group) throw new Error('Questão '+question.number+': use apenas um bloco de alternativas.');
+      group={columns:Number(alternatives[1]||1),options:[]};
+      question.blocks.push(group);
+      continue;
+    }
+    const prefix=group&&text.match(/^[+\-−]/);
+    if(!text&&!raw.querySelector('img,table')) continue;
+    const el=safeExamNode(raw);
+    if(group) {
+      if(!prefix) {
+        const previous=group.options.at(-1);
+        if(!previous) throw new Error('Questão '+question.number+': comece a alternativa com + ou -.');
+        typesetExpressions(el);
+        previous.nodes.push(el);
+        continue;
+      }
+      removeExamPrefix(el,/^\s*[+\-−]\s*/);
+      typesetExpressions(el);
+      group.options.push({correct:prefix[0]==='+',nodes:[el]});
+      continue;
+    }
+    const opening=text.match(/^<(title2?|indent|boxed|noindent)\s*\/?\s*>/i);
+    if(opening) {
+      const type=opening[1].toLowerCase();
+      removeExamPrefix(el,/^\s*<[^>]+>\s*/);
+      if(type==='noindent') el.classList.add('exam-noindent');
+      else {
+        decoration=document.createElement('div');
+        decoration.className='exam-'+type;
+        decoration.dataset.type=type;
+        question.blocks.push(decoration);
+      }
+    }
+    const closing=decoration&&el.textContent.match(new RegExp('\\s*</'+decoration.dataset.type+'>\\s*$','i'));
+    if(closing) removeExamSuffix(el,closing[0].length);
+    typesetExpressions(el);
+    if(el.textContent.trim()||el.querySelector('img,table')) {
+      if(decoration) decoration.append(el);
+      else question.blocks.push(el);
+    }
+    if(closing) decoration=null;
+  }
+  if(!questions.length) return null;
+  if(questions.length>100) throw new Error('Use até 100 questões por prova.');
+  const numbers=new Set();
+  for(const question of questions) {
+    const options=question.blocks.find(block=>block.options)?.options||[];
+    const correct=options.findIndex(option=>option.correct);
+    if(!question.number||numbers.has(question.number)) throw new Error('A numeração das questões deve ser positiva e sem repetições.');
+    numbers.add(question.number);
+    if(options.length<3||options.length>5||options.filter(option=>option.correct).length!==1) {
+      throw new Error('Questão '+question.number+': informe de 3 a 5 alternativas e marque exatamente uma com +.');
+    }
+    if(options.some(option=>!option.nodes.some(node=>node.textContent.trim()||node.querySelector('img')))) {
+      throw new Error('Questão '+question.number+': há uma alternativa vazia.');
+    }
+    question.answer=letters[correct];
+  }
+  return questions;
+}
+
+function examOptions(group) {
+  const node=document.createElement('div');
+  node.className='exam-options';
+  const perColumn=Math.ceil(group.options.length/group.columns);
+  for(let col=0;col<group.columns;col++) {
+    const column=document.createElement('div');
+    group.options.slice(col*perColumn,(col+1)*perColumn).forEach((option,i)=>{
+      const row=document.createElement('div');
+      row.className='exam-option';
+      const label=document.createElement('span');
+      label.textContent='('+letters[col*perColumn+i]+')';
+      const content=document.createElement('div');
+      content.append(...option.nodes.map(el=>el.cloneNode(true)));
+      row.append(label,content);
+      column.append(row);
+    });
+    node.append(column);
+  }
+  return node;
+}
+
+async function paginateExam(host,questions,labels) {
+  host.replaceChildren();
+  const pages=[];
+  let page,column,position;
+  function nextColumn() {
+    if(!page||position===1) {
+      page=document.createElement('article');
+      page.className='exam-pdf-page';
+      const header=document.createElement('header');
+      for(const label of labels.filter(Boolean)) {
+        const line=document.createElement('div');
+        line.textContent=label;
+        header.append(line);
+      }
+      const columns=document.createElement('div');
+      columns.className='exam-pdf-columns';
+      columns.append(document.createElement('div'),document.createElement('div'));
+      const footer=document.createElement('footer');
+      page.append(header,columns,footer);
+      host.append(page);
+      pages.push(page);
+      position=0;
+    } else position++;
+    column=page.querySelector('.exam-pdf-columns').children[position];
+  }
+  nextColumn();
+  for(const q of questions) {
+    const heading=document.createElement('h3');
+    heading.textContent='Questão '+q.number;
+    const blocks=q.blocks.map(block=>block.options?examOptions(block):block.cloneNode(true));
+    blocks.unshift(heading);
+    for(let i=0;i<blocks.length;i++) {
+      const block=blocks[i];
+      const next=i===0?blocks[1]:null;
+      const hadContent=column.childElementCount>0;
+      column.append(block);
+      if(next) column.append(next);
+      await Promise.all([...block.querySelectorAll('img'),...(next?.querySelectorAll('img')||[])].map(img=>img.decode()));
+      await document.fonts.ready;
+      if(column.scrollHeight>column.clientHeight+1&&hadContent) {
+        block.remove();
+        next?.remove();
+        nextColumn();
+        column.append(block);
+        if(next) column.append(next);
+      }
+      if(column.scrollHeight>column.clientHeight+1) {
+        throw new Error('Um bloco da questão '+q.number+' excede a altura da coluna. Divida o conteúdo ou reduza a imagem.');
+      }
+      if(next) i++;
+    }
+  }
+  pages.forEach((p,i)=>{
+    p.querySelector('footer').textContent=(i+1===pages.length?'Fim da prova':'Continua na próxima página')+' · '+(i+1)+' / '+pages.length;
+  });
+  return pages;
+}
+
+async function exportFormattedExam(pages,questions) {
+  const {jsPDF}=window.jspdf;
+  const pdf=new jsPDF({format:'a4',unit:'mm',compress:true});
+  for(const [i,page] of pages.entries()) {
+    const image=await html2canvas(page,{scale:2,backgroundColor:'#ffffff',logging:false,windowWidth:1100,windowHeight:1300});
+    if(i) pdf.addPage();
+    pdf.addImage(image.toDataURL('image/png'),'PNG',0,0,210,297,undefined,'FAST');
+  }
+  const zip=new JSZip();
+  zip.file('prova.pdf',pdf.output('arraybuffer'));
+  zip.file('gabarito.txt',questions.map(q=>q.number+'. '+q.answer).join('\n')+'\n');
+  save('prova.zip',await zip.generateAsync({type:'blob',compression:'DEFLATE'}),'application/zip');
+}
+
+function showWordFormatter() {
+  $('view').innerHTML='<div class="layout"><form id="word-exam" class="panel stack">'+
+    '<label>Arquivo Word da prova<input id="word-file" type="file" accept=".docx" required></label>'+
+    '<label>Título<input id="word-title" maxlength="120" value="Avaliação"></label>'+
+    '<label>Professor(a)<input id="word-teacher" maxlength="120"></label>'+
+    '<label>Turma<input id="word-class" maxlength="120"></label>'+
+    '<details><summary>Como preparar o Word</summary><p>Inicie cada questão com <code>[question 1]</code> em uma linha própria. Antes das alternativas, use <code>[alternatives]</code> ou <code>[alternatives2]</code> para duas colunas. Inicie cada alternativa com <code>-</code> e marque a correta com <code>+</code>.</p></details>'+
+    '<button id="word-submit" class="primary">Gerar PDF e gabarito (ZIP)</button><p id="word-status" role="status"></p></form>'+
+    '<section class="panel"><h2>Prévia da prova</h2><div class="exam-preview"><div id="word-preview"><p class="hint">Envie um arquivo Word para visualizar a prova formatada.</p></div></div></section></div>';
+  const form=$('word-exam');
+  const button=$('word-submit');
+  const status=$('word-status');
+  const preview=$('word-preview');
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    const file=$('word-file').files[0];
+    const labels=['word-title','word-teacher','word-class'].map(id=>$(id).value.trim());
+    button.disabled=true;
+    status.className='hint';
+    status.textContent='Lendo o documento…';
+    try {
+      if(!/\.docx$/i.test(file.name)) throw new Error('Envie um arquivo Word com extensão .docx.');
+      await Promise.all([library('mammoth.js'),loadExamStyles(),...examDependencies.map(name=>library('vendor/exam/'+name+'.js'))]);
+      const input={arrayBuffer:await file.arrayBuffer()};
+      const {value}=await mammoth.convertToHtml(input);
+      let questions=parseTaggedExam(value);
+      if(!questions) {
+        questions=parseExam((await mammoth.extractRawText(input)).value).map((q,i)=>{
+          const block=document.createElement('div');
+          block.className='exam-plain';
+          block.textContent=q.text;
+          return {number:i+1,answer:q.answer,blocks:[block]};
+        });
+        if(!questions.length||questions.length>100||questions.some(q=>!q.answer)) throw new Error('Use as marcações [question] e [alternatives] no arquivo, ou numere as questões e indique cada resposta com “Resposta: A”.');
+      }
+      if(!form.isConnected) return;
+      status.textContent='Diagramando a prova e gerando o ZIP…';
+      const pages=await paginateExam(preview,questions,labels);
+      if(!form.isConnected) return;
+      await exportFormattedExam(pages,questions);
+      status.textContent='ZIP gerado com '+questions.length+' questão(ões).';
+    } catch(error) {
+      preview.replaceChildren();
+      status.className='error';
+      status.textContent=error.message;
+    } finally {button.disabled=false;}
+  };
+}
