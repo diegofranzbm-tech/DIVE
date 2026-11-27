@@ -4,7 +4,7 @@ Aplicativo web em português para gerar cartões-resposta, gabaritos e provas e 
 
 ## Executar localmente
 
-Na raiz do repositório, rode `python3 -m http.server 8000 --directory dist` e abra http://localhost:8000.
+Na raiz do repositório, rode `python3 -m http.server 8000 --directory docs` e abra http://localhost:8000.
 
 ## Corrigir avaliações
 
