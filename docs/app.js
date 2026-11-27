@@ -54,15 +54,50 @@ function config() {
     n:Number($('count').value), a:Number($('alternatives').value),
     half:$('half')?.checked && Number($('count').value)<=30,
     labels:range(4).map(i => $('label'+i)?.value.trim() || ''),
-    id:$('identification')?.value || 'text'
+    id:$('identification')?.value || 'text', logo:currentLogo
   };
+}
+
+let currentLogo='';
+const halfHeight=148.5;
+const halfMarks=[[9,9],[201,9],[9,139.5],[201,139.5]];
+const numericID = id => /^[2-6]$/.test(id);
+const idBubble = (col,digit) => [143+col*7,27+digit*4.2];
+function idValue(id, mode) {
+  return numericID(mode)||mode==='7' ? id.padStart(Number(mode),'0') : id;
+}
+function idPanel(c,p,top) {
+  if(numericID(c.id)) {
+    const digits=Number(c.id);
+    const id=p.id?idValue(p.id,c.id):'';
+    const out=['<rect x="132" y="'+(top+20)+'" width="54" height="49" fill="none" stroke="#000" stroke-width=".25"/>'];
+    out.push('<rect x="'+(143+(digits-2)*7-1.2)+'" y="'+(top+17.1)+'" width="2.4" height="2.4"/>');
+    range(10).forEach(d=>{
+      out.push(svgText(136,top+28+d*4.2,d,2.7));
+      range(digits).forEach(col=>{
+        const [x,y]=idBubble(col,d);
+        out.push('<circle cx="'+x+'" cy="'+(top+y)+'" r="1.55" stroke="#000" stroke-width=".28" fill="'+(id[col]===String(d)?'black':'none')+'"/>');
+      });
+    });
+    return out.join('');
+  }
+  if(!p.id || p.id.length>100 || !window.qrcode) return '';
+  const qr=qrcode(0,'M');
+  qr.addData(encodeURIComponent(idValue(p.id,c.id)));
+  qr.make();
+  const n=qr.getModuleCount(), scale=46/(n+8);
+  const modules=[];
+  for(let y=0;y<n;y++) for(let x=0;x<n;x++) {
+    if(qr.isDark(y,x)) modules.push('M'+x+' '+y+'h1v1h-1z');
+  }
+  return '<path fill="#000" shape-rendering="crispEdges" transform="translate('+(138+4*scale)+' '+(top+20+4*scale)+') scale('+scale+')" d="'+modules.join('')+'"/>';
 }
 
 const fiducials = [[9,9],[201,9],[9,288],[201,288]];
 function locations(n,a,half,slot=0) {
   const columns = half ? 3 : n>50 ? 4 : n>25 ? 3 : 2;
   const rows = Math.ceil(n/columns);
-  const height = half ? 148.5 : 297;
+  const height = half ? halfHeight : 297;
   return range(n).map(q => {
     const x = 14 + Math.floor(q/rows)*(182/columns);
     const y = slot*148.5 + (half ? 77 : 108) + q%rows*Math.min(7,(height-(half?89:120))/rows);
@@ -74,13 +109,22 @@ function svgText(x,y,value,size=3.3,extra='') {
 }
 function sheet(c, people) {
   const svg = ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 210 297" role="img" aria-label="Folha de respostas"><rect width="210" height="297" fill="white"/><g fill="#000" font-family="Arial, sans-serif">'];
-  svg.push(...fiducials.map(([x,y])=>'<rect x="'+(x-2)+'" y="'+(y-2)+'" width="4" height="4"/>'));
+  const marks=c.half?[...halfMarks,...halfMarks.map(([x,y])=>[x,y+halfHeight])]:fiducials;
+  svg.push(...marks.map(([x,y])=>'<rect x="'+(x-2)+'" y="'+(y-2)+'" width="4" height="4"/>'));
   for (const [slot,p] of people.entries()) {
-    const top = slot*148.5;
-    svg.push(svgText(14,top+20,c.labels[0]||'Folha de respostas',6,'font-weight="700"'));
-    c.labels.slice(1).forEach((s,i) => svg.push(svgText(14,top+27+i*5,s,3.5)));
-    svg.push(svgText(14,top+46,'Nome: '+(p.name||'____________________________________________')));
-    if (c.id!=='none') svg.push(svgText(14,top+53,'ID: '+(p.id||'_____________________')));
+    const top = slot*halfHeight;
+    const bounded=(value,max)=>String(value).length>max ? 'textLength="112" lengthAdjust="spacingAndGlyphs"' : '';
+    if(c.logo) svg.push('<image x="175" y="'+(top+4)+'" width="18" height="13" href="'+esc(c.logo)+'" preserveAspectRatio="xMidYMid meet"/>');
+    const title=c.labels[0]||'Folha de respostas';
+    svg.push(svgText(14,top+20,title,5,'font-weight="700" '+bounded(title,32)));
+    c.labels.slice(1).forEach((s,i) => svg.push(svgText(14,top+27+i*5,s,3.5,bounded(s,48))));
+    const name='Nome: '+(p.name||'________________________________');
+    svg.push(svgText(14,top+46,name,3.3,bounded(name,48)));
+    if (c.id!=='none') {
+      const id='ID: '+(p.id?idValue(p.id,c.id):'_____________________');
+      svg.push(svgText(14,top+53,id,3.3,bounded(id,48)));
+      svg.push(idPanel(c,p,top));
+    }
     svg.push(svgText(14,top+62,'Preencha completamente uma única bolha por questão.',3.2));
     svg.push(svgText(196,top+20,c.n+' questões','3.4','text-anchor="end"'));
     for (const [i,{x,y,bubbles}] of locations(c.n,c.a,c.half,slot).entries()) {
@@ -113,13 +157,14 @@ async function participants(file) {
 }
 function showSheets() {
   $('view').innerHTML = '<div class="layout"><form class="panel" id="sheets"><h2>Dados da avaliação</h2><div class="fields">'+
-    ['Título da prova','Instituição','Turma ou disciplina','Data ou observação'].map((l,i)=>'<label class="'+(!i?'full':'')+'">'+l+'<input id="label'+i+'" maxlength="'+(!i?48:75)+'" '+(!i?'required placeholder="Ex.: Avaliação de Ciências"':'placeholder="Opcional"')+'></label>').join('')+
+    ['Título da prova','Instituição','Turma ou disciplina','Data ou observação'].map((l,i)=>'<label class="'+(!i?'full':'')+'">'+l+'<input id="label'+i+'" maxlength="'+100+'" '+(!i?'required placeholder="Ex.: Avaliação de Ciências"':'placeholder="Opcional"')+'></label>').join('')+
     dimensions()+'<label class="check full"><input type="checkbox" id="half"> Duas folhas por página</label></div>'+
-    '<div class="section stack"><h2>Participantes</h2><label>Identificação<select id="identification"><option value="text">Nome e ID</option><option value="none">Somente nome</option><option value="numeric">ID numérico</option></select></label>'+
+    '<div class="section stack"><h2>Participantes</h2><label>Identificação<select id="identification">'+range(6).map(i=>'<option '+(i===3?'selected':'')+' value="'+(i+2)+'">Numérico, '+(i+2)+' dígitos</option>').join('')+'<option value="text">Alfanumérico ou numérico longo</option><option value="none">Somente nome</option></select></label>'+
     '<label>Importar participantes <small>(opcional)</small><input type="file" id="people" accept=".csv,.xlsx"></label>'+
-    '<div class="hint">Colunas da planilha: ID, nome e sobrenome.</div><button type="button" id="sample">Baixar CSV de exemplo</button></div>'+
+    '<div class="hint">Colunas: ID, nome e sobrenome. IDs numéricos curtos recebem zeros à esquerda.</div><label>Logotipo <small>(opcional)</small><input type="file" id="logo" accept="image/png,image/jpeg,image/webp"></label><div class="row"><button type="button" id="sample">Exemplo CSV</button><button type="button" id="sample-xlsx">Exemplo Excel</button></div></div>'+
     '<div class="actions"><button class="primary">Imprimir ou salvar PDF</button></div><p id="sheet-status" role="status"></p></form>'+
     '<section class="panel"><div class="preview-head"><h2>Prévia da folha</h2><span class="meta" id="paper-meta"></span></div><div class="preview-box"><div class="preview-page" id="paper"></div></div></section></div>';
+  currentLogo='';
   let people=[];
   let loadID=0;
   function refresh() {
@@ -131,34 +176,58 @@ function showSheets() {
     $('paper-meta').textContent='A4 · '+c.n+' questões · '+c.a+' alternativas';
   }
   $('sample').onclick=()=>save('participantes.csv','ID,NOME,SOBRENOME\n1001,Ana,Silva\n1002,João,Souza\n','text/csv;charset=utf-8');
+  $('sample-xlsx').onclick=async ()=>{
+    try {
+      await library('xlsx.js');
+      const workbook=XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook,XLSX.utils.aoa_to_sheet([['ID','NOME','SOBRENOME'],['1001','Ana','Silva'],['1002','João','Souza']]),'Participantes');
+      XLSX.writeFile(workbook,'participantes.xlsx');
+    } catch(e) { if($('sheet-status')) $('sheet-status').textContent=e.message; }
+  };
+  $('logo').onchange=e=>{
+    const input=e.target;
+    currentLogo='';
+    const file=input.files[0];
+    if(!file) {refresh();return;}
+    const reader=new FileReader();
+    reader.onload=()=>{
+      if(!input.isConnected||input.files[0]!==file) return;
+      currentLogo=reader.result;
+      refresh();
+    };
+    reader.readAsDataURL(file);
+  };
   $('sheets').oninput=refresh;
   $('people').onchange=async ()=>{
     const id=++loadID;
     const status=$('sheet-status');
+    const input=$('people');
     const button=$('sheets').querySelector('.primary');
     button.disabled=true;
     people=[];
     try {
-      const data=await participants($('people').files[0]);
-      if (id!==loadID) return;
+      const data=await participants(input.files[0]);
+      if(data.length) await library('qrcode.js');
+      if (id!==loadID||!input.isConnected) return;
       people=data;
       status.className='hint';
       status.textContent=people.length?people.length+' participante(s) carregado(s).':'';
     } catch(e) {
-      if (id!==loadID) return;
+      if (id!==loadID||!input.isConnected) return;
       status.className='error';
       status.textContent=e.message;
       $('people').value='';
     } finally {
-      if(id===loadID) {button.disabled=false;refresh();}
+      if(id===loadID&&input.isConnected) {button.disabled=false;refresh();}
     }
   };
   $('sheets').onsubmit=e=>{
     e.preventDefault();
     const c=config();
-    if(c.id==='numeric' && people.some(p=>!/^\d+$/.test(p.id))) {
+    const fixed=/^[2-7]$/.test(c.id);
+    if(people.some(p=>c.id!=='none'&&(fixed ? (!/^\d+$/.test(p.id)||p.id.length>Number(c.id)) : (/\s/.test(p.id)||p.id.length>100)))) {
       $('sheet-status').className='error';
-      $('sheet-status').textContent='Use somente dígitos nos IDs da planilha.';
+      $('sheet-status').textContent=fixed?'Os IDs devem ter apenas dígitos e caber no formato selecionado.':'Os IDs devem ter até 100 caracteres e nenhum espaço.';
       return;
     }
     const list=people.length?people:c.half?[{},{}]:[{}];
@@ -322,14 +391,15 @@ function parseKey(source) {
   return {key,a:meta?Number(meta[1]):null,half:meta?meta[2]==='2':null};
 }
 
-function readMarkers(image) {
+function readMarkers(image, cut) {
   const {width:w,height:h,data}=image;
   const dark=(x,y)=>{
     const i=4*(Math.round(y)*w+Math.round(x));
     return data[i]+data[i+1]+data[i+2]<330;
   };
-  const points=fiducials.map(([mx,my])=>{
-    const cx=w*mx/210,cy=h*my/297;
+  const pageHeight=cut?halfHeight:297;
+  const points=(cut?halfMarks:fiducials).map(([mx,my])=>{
+    const cx=w*mx/210,cy=h*my/pageHeight;
     const radius=Math.max(2,Math.round(w*.005));
     const step=Math.max(1,Math.floor(radius/2));
     let best=null,bestRank=Infinity;
@@ -337,12 +407,12 @@ function readMarkers(image) {
       for(let x=Math.max(radius,Math.round(cx-w*.055));x<Math.min(w-radius,cx+w*.055);x+=step) {
         if(![-radius,0,radius].every(dy=>[-radius,0,radius].every(dx=>dark(x+dx,y+dy)))) continue;
         const x0=x-Math.round(w*.014),x1=x+Math.round(w*.014);
-        const y0=y-Math.round(h*.010),y1=y+Math.round(h*.010);
+        const y0=y-Math.round(h*3/pageHeight),y1=y+Math.round(h*3/pageHeight);
         let sx=0,sy=0,n=0;
         for(let v=Math.max(y0,0);v<=Math.min(y1,h-1);v++) {
           for(let u=Math.max(x0,0);u<=Math.min(x1,w-1);u++) if(dark(u,v)) {sx+=u;sy+=v;n++;}
         }
-        const expected=w*h*16/(210*297);
+        const expected=w*h*16/(210*pageHeight);
         if(n<expected*.45||n>expected*1.45) continue;
         const rank=Math.abs(n/expected-1)+Math.hypot((sx/n-x)/w,(sy/n-y)/h)*20;
         if(rank<bestRank){bestRank=rank;best=[sx/n,sy/n];}
@@ -350,31 +420,66 @@ function readMarkers(image) {
     }
     return best;
   });
-  if(points.some(p=>!p)) throw new Error('marcas de alinhamento não encontradas. Digitalize a página A4 inteira, com as quatro marcas visíveis.');
+  if(points.some(p=>!p)) throw new Error('marcas de alinhamento não encontradas. Digitalize a folha inteira, com as quatro marcas visíveis.');
   return points;
 }
 
 function scanPage(canvas,c) {
   const image=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height);
-  const p=readMarkers(image);
-  function fill(bx,by) {
+  const cut=c.half && image.width>image.height*1.1;
+  const p=readMarkers(image,cut);
+  function point(bx,by) {
+    const u=(bx-9)/192,v=(by-9)/(cut?130.5:279);
+    const x=(1-v)*((1-u)*p[0][0]+u*p[1][0])+v*((1-u)*p[2][0]+u*p[3][0]);
+    const y=(1-v)*((1-u)*p[0][1]+u*p[1][1])+v*((1-u)*p[2][1]+u*p[3][1]);
+    return [Math.round(x),Math.round(y)];
+  }
+  function fill(bx,by,r=1.55) {
     let count=0,total=0;
-    for(let dy=-1.5;dy<=1.5;dy+=.3) for(let dx=-1.5;dx<=1.5;dx+=.3) {
-      if(Math.hypot(dx,dy)>1.55) continue;
-      const u=(bx+dx-9)/192,v=(by+dy-9)/279;
-      const x=Math.round((1-v)*((1-u)*p[0][0]+u*p[1][0])+v*((1-u)*p[2][0]+u*p[3][0]));
-      const y=Math.round((1-v)*((1-u)*p[0][1]+u*p[1][1])+v*((1-u)*p[2][1]+u*p[3][1]));
+    for(let dy=-r;dy<=r;dy+=.3) for(let dx=-r;dx<=r;dx+=.3) {
+      if(Math.hypot(dx,dy)>r) continue;
+      const [x,y]=point(bx+dx,by+dy);
       const i=4*(y*image.width+x);
       if(image.data[i]+image.data[i+1]+image.data[i+2]<380) count++;
       total++;
     }
     return count/total;
   }
-  return range(c.half?2:1).map(slot=>locations(c.n,c.a,c.half,slot).map(({bubbles})=>{
-    const ranked=bubbles.map(([x,y],i)=>[fill(x,y),letters[i]]).sort((a,b)=>b[0]-a[0]);
-    if(ranked[0][0]<.20) return '';
-    if(ranked[0][0]<.42||ranked[1][0]>.30||ranked[0][0]-ranked[1][0]<.22) return '?';
+  function marked(bubbles,r) {
+    const ranked=bubbles.map(([x,y],i)=>[fill(x,y,r),i]).sort((a,b)=>b[0]-a[0]);
+    if(ranked[0][0]<.20) return -1;
+    if(ranked[0][0]<.42||ranked[1][0]>.30||ranked[0][0]-ranked[1][0]<.22) return -2;
     return ranked[0][1];
+  }
+  function readID(top) {
+    const flags=range(5).filter(i=>fill(143+i*7,top+18.3,.7)>.8);
+    if(flags.length===1) {
+      const digits=range(flags[0]+2).map(col=>marked(range(10).map(d=>{
+        const [x,y]=idBubble(col,d);
+        return [x,y+top];
+      }),.95));
+      return digits.every(n=>n>=0)?digits.join(''):'';
+    }
+    if(typeof jsQR!=='function') return '';
+    const size=240;
+    const pixels=new Uint8ClampedArray(size*size*4);
+    for(let y=0;y<size;y++) for(let x=0;x<size;x++) {
+      const [sx,sy]=point(138+x*46/size,top+20+y*46/size);
+      const src=4*(sy*image.width+sx),dest=4*(y*size+x);
+      pixels[dest]=image.data[src];
+      pixels[dest+1]=image.data[src+1];
+      pixels[dest+2]=image.data[src+2];
+      pixels[dest+3]=255;
+    }
+    const qr=jsQR(pixels,size,size,{inversionAttempts:'dontInvert'});
+    try {return qr?decodeURIComponent(qr.data):'';} catch {return '';}
+  }
+  return range(c.half&&!cut?2:1).map(slot=>({
+    id:readID(slot*halfHeight),
+    answers:locations(c.n,c.a,c.half,slot).map(({bubbles})=>{
+      const index=marked(bubbles);
+      return index===-1?'':index===-2?'?':letters[index];
+    })
   }));
 }
 
@@ -419,7 +524,7 @@ function showGrader() {
     '<label>Participantes em ordem de digitalização <small>(opcional)</small><input id="roster" type="file" accept=".xlsx,.csv"></label>'+
     '<div class="fields"><label>Alternativas<select id="grade-a"><option>3</option><option>4</option><option selected>5</option></select></label>'+
     '<label>Folhas por página<select id="grade-half"><option>1</option><option>2</option></select></label></div>'+
-    '<p class="hint">Digitalize a página A4 inteira, na vertical, com as quatro marcas pretas. Para duas folhas por página, digitalize antes de cortar ou recomponha a página.</p>'+
+    '<p class="hint">Digitalize com as quatro marcas visíveis. Em páginas com dois cartões, você pode digitalizar a página inteira ou cortar e digitalizar cada cartão na horizontal.</p>'+
     '<div class="actions"><button id="grade-start" class="primary">Corrigir arquivos</button></div><p id="grade-status" role="status"></p></form>'+
     '<section class="panel"><h2>Resultados da correção</h2><div id="grade-results"><p class="hint">Adicione os cartões e o gabarito para começar.</p></div></section></div>';
   const form=$('grade-form');
@@ -441,6 +546,7 @@ function showGrader() {
       const c={a:parsed.a??a,half:parsed.half??half,n:key.length};
       if((c.half&&c.n>30)||key.some(v=>!letters.slice(0,c.a).includes(v))) throw new Error('Confira o número de alternativas e o formato de página no gabarito.');
       const people=await participants(roster);
+      await library('jsqr.js');
       const results=[],errors=[];
       let index=0;
       for(const file of files) {
@@ -453,8 +559,11 @@ function showGrader() {
             let detected;
             try {detected=scanPage(canvas,c);}
             catch(err) {errors.push(label+': '+err.message);index+=c.half?2:1;continue;}
-            detected.forEach((answers,j)=>{
-              const person=people[index++];
+            detected.forEach(({id,answers},j)=>{
+              const position=index++;
+              const exact=people.find(p=>p.id===id);
+              const numericMatches=id&&/^\d+$/.test(id)?people.filter(p=>/^\d+$/.test(p.id)&&p.id.padStart(id.length,'0')===id):[];
+              const person=id?(exact||(numericMatches.length===1?numericMatches[0]:{id})):people[position];
               if(c.half&&j===1&&people.length&&index>people.length&&!answers.some(Boolean)) return;
               results.push({label:label+(c.half?' · cartão '+(j+1):''),person,answers});
             });
@@ -474,7 +583,7 @@ function renderResults(target,results,key,a,errors) {
   function update(i) {
     const row=results[i];
     target.querySelector('[data-summary="'+i+'"]').textContent=
-      (row.person?.name||'Cartão '+(i+1))+' · '+score(row)+'/'+key.length+' acertos · '+flagged(row)+' para revisar';
+      (row.person?.name||'Cartão '+(i+1))+(row.person?.id?' · ID '+row.person.id:'')+' · '+score(row)+'/'+key.length+' acertos · '+flagged(row)+' para revisar';
     const active=results.filter(item=>!item.excluded);
     const average=active.length?active.reduce((sum,item)=>sum+score(item),0)/active.length:0;
     target.querySelector('[data-average]').textContent=active.length+' cartão(ões) no relatório · média '+average.toLocaleString('pt-BR',{maximumFractionDigits:2})+'/'+key.length;
@@ -508,7 +617,7 @@ function renderResults(target,results,key,a,errors) {
   target.querySelector('[data-report]').onclick=()=>{
     const active=results.filter(row=>!row.excluded);
     print('<div class="print-exam"><h1>Relatório de correção</h1><p>'+esc(target.querySelector('[data-average]').textContent)+'</p>'+
-      active.map((row,i)=>'<div class="question"><strong>'+esc(row.person?.name||'Cartão '+(i+1))+'</strong><p>'+
+      active.map((row,i)=>'<div class="question"><strong>'+esc(row.person?.name||'Cartão '+(i+1))+(row.person?.id?' · ID '+esc(row.person.id):'')+'</strong><p>'+
       esc(row.label)+' · '+score(row)+'/'+key.length+' · '+flagged(row)+' para revisar</p><p>'+
       row.answers.map((v,j)=>(j+1)+': '+(v||'–')+(v===key[j]?' ✓':'')).join(' · ')+'</p></div>').join('')+'</div>');
   };
