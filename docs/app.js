@@ -9,7 +9,7 @@ const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({
 const views = {
   folhas:['Folhas de respostas','Configure o cartão-resposta, veja a prévia e imprima em A4.'],
   gabarito:['Gerador de gabarito','Selecione a resposta correta de cada questão e baixe o gabarito.'],
-  formatador:['Formatador de prova','Envie o Word da avaliação e baixe a prova em PDF com o gabarito.'],
+  formatador:['Formatador de prova','Envie um TXT para baixar o PDF da prova ou um Word para gerar um ZIP com o gabarito.'],
   prova:['Gerador de prova','Monte uma avaliação selecionando questões do seu banco local.'],
   corretor:['Corretor em lote','Corrija cartões do Folha Certa a partir de um PDF ou de imagens digitalizadas.']
 };

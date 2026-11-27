@@ -1,6 +1,6 @@
 'use strict';
 
-const examDependencies=['html2canvas','jspdf','jszip','katex'];
+const examDependencies=['html2canvas','jspdf','katex'];
 let examStyles;
 function loadExamStyles() {
   if(!examStyles) {
@@ -240,7 +240,7 @@ async function paginateExam(host,questions,labels) {
   return pages;
 }
 
-async function exportFormattedExam(pages,questions) {
+async function formattedExamPDF(pages) {
   const {jsPDF}=window.jspdf;
   const pdf=new jsPDF({format:'a4',unit:'mm',compress:true});
   for(const [i,page] of pages.entries()) {
@@ -248,53 +248,77 @@ async function exportFormattedExam(pages,questions) {
     if(i) pdf.addPage();
     pdf.addImage(image.toDataURL('image/png'),'PNG',0,0,210,297,undefined,'FAST');
   }
+  return pdf.output('blob');
+}
+
+async function exportExamZIP(pdf,questions) {
   const zip=new JSZip();
-  zip.file('prova.pdf',pdf.output('arraybuffer'));
+  zip.file('prova.pdf',pdf);
   zip.file('gabarito.txt',questions.map(q=>q.number+'. '+q.answer).join('\n')+'\n');
   save('prova.zip',await zip.generateAsync({type:'blob',compression:'DEFLATE'}),'application/zip');
 }
 
 function showWordFormatter() {
   $('view').innerHTML='<div class="layout"><form id="word-exam" class="panel stack">'+
-    '<label>Arquivo Word da prova<input id="word-file" type="file" accept=".docx" required></label>'+
+    '<label>Arquivo da prova (.txt ou .docx)<input id="word-file" type="file" accept=".txt,.docx" required></label>'+
     '<label>Título<input id="word-title" maxlength="120" value="Avaliação"></label>'+
     '<label>Professor(a)<input id="word-teacher" maxlength="120"></label>'+
     '<label>Turma<input id="word-class" maxlength="120"></label>'+
-    '<details><summary>Como preparar o Word</summary><p>Inicie cada questão com <code>[question 1]</code> em uma linha própria. Antes das alternativas, use <code>[alternatives]</code> ou <code>[alternatives2]</code> para duas colunas. Inicie cada alternativa com <code>-</code> e marque a correta com <code>+</code>.</p></details>'+
-    '<button id="word-submit" class="primary">Gerar PDF e gabarito (ZIP)</button><p id="word-status" role="status"></p></form>'+
-    '<section class="panel"><h2>Prévia da prova</h2><div class="exam-preview"><div id="word-preview"><p class="hint">Envie um arquivo Word para visualizar a prova formatada.</p></div></div></section></div>';
+    '<details><summary>Como preparar o arquivo</summary><p>Inicie cada questão com <code>[question 1]</code> em uma linha própria. Antes das alternativas, use <code>[alternatives]</code> ou <code>[alternatives2]</code> para duas colunas. Inicie cada alternativa com <code>-</code> e marque a correta com <code>+</code>.</p></details>'+
+    '<button id="word-submit" class="primary">Gerar prova</button><p id="word-status" role="status"></p></form>'+
+    '<section class="panel"><h2>Prévia da prova</h2><div class="exam-preview"><div id="word-preview"><p class="hint">Envie um TXT ou Word para visualizar a prova formatada.</p></div></div></section></div>';
   const form=$('word-exam');
   const button=$('word-submit');
   const status=$('word-status');
   const preview=$('word-preview');
+  const fileInput=$('word-file');
+  fileInput.onchange=()=>{
+    button.textContent=/\.txt$/i.test(fileInput.files[0]?.name||'')?'Baixar PDF':'Gerar PDF e gabarito (ZIP)';
+  };
   form.onsubmit=async event=>{
     event.preventDefault();
-    const file=$('word-file').files[0];
+    const file=fileInput.files[0];
+    if(!file) return;
     const labels=['word-title','word-teacher','word-class'].map(id=>$(id).value.trim());
     button.disabled=true;
     status.className='hint';
     status.textContent='Lendo o documento…';
     try {
-      if(!/\.docx$/i.test(file.name)) throw new Error('Envie um arquivo Word com extensão .docx.');
-      await Promise.all([library('mammoth.js'),loadExamStyles(),...examDependencies.map(name=>library('vendor/exam/'+name+'.js'))]);
-      const input={arrayBuffer:await file.arrayBuffer()};
-      const {value}=await mammoth.convertToHtml(input);
-      let questions=parseTaggedExam(value);
+      const isText=/\.txt$/i.test(file.name);
+      if(!isText&&!/\.docx$/i.test(file.name)) throw new Error('Envie um arquivo .txt ou .docx.');
+      const dependencies=[loadExamStyles(),...examDependencies.map(name=>library('vendor/exam/'+name+'.js'))];
+      if(!isText) dependencies.push(library('mammoth.js'),library('vendor/exam/jszip.js'));
+      await Promise.all(dependencies);
+      let input, source, html;
+      if(isText) {
+        const bytes=await file.arrayBuffer();
+        try {source=new TextDecoder('utf-8',{fatal:true}).decode(bytes);}
+        catch {source=new TextDecoder('windows-1252').decode(bytes);}
+        html=source.split(/\r\n|\r|\n/).map(line=>'<p>'+esc(line)+'</p>').join('');
+      } else {
+        input={arrayBuffer:await file.arrayBuffer()};
+        html=(await mammoth.convertToHtml(input)).value;
+      }
+      let questions=parseTaggedExam(html);
       if(!questions) {
-        questions=parseExam((await mammoth.extractRawText(input)).value).map((q,i)=>{
+        source??=(await mammoth.extractRawText(input)).value;
+        questions=parseExam(source).map((q,i)=>{
           const block=document.createElement('div');
           block.className='exam-plain';
           block.textContent=q.text;
           return {number:i+1,answer:q.answer,blocks:[block]};
         });
-        if(!questions.length||questions.length>100||questions.some(q=>!q.answer)) throw new Error('Use as marcações [question] e [alternatives] no arquivo, ou numere as questões e indique cada resposta com “Resposta: A”.');
+        if(!questions.length||questions.length>100||(!isText&&questions.some(q=>!q.answer))) throw new Error('Use [question] e [alternatives] ou numere as questões. Para gerar um gabarito, indique cada resposta com “Resposta: A”.');
       }
       if(!form.isConnected) return;
-      status.textContent='Diagramando a prova e gerando o ZIP…';
+      status.textContent=isText?'Diagramando a prova e gerando o PDF…':'Diagramando a prova e gerando o ZIP…';
       const pages=await paginateExam(preview,questions,labels);
       if(!form.isConnected) return;
-      await exportFormattedExam(pages,questions);
-      status.textContent='ZIP gerado com '+questions.length+' questão(ões).';
+      const pdf=await formattedExamPDF(pages);
+      if(!form.isConnected) return;
+      if(isText) save(file.name.replace(/\.txt$/i,'.pdf'),pdf,'application/pdf');
+      else await exportExamZIP(pdf,questions);
+      status.textContent=(isText?'PDF':'ZIP')+' gerado com '+questions.length+' questão(ões).';
     } catch(error) {
       preview.replaceChildren();
       status.className='error';
