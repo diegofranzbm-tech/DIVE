@@ -91,7 +91,7 @@ function parseTaggedExam(html) {
     const text=raw.textContent.trim();
     const marker=text.match(/^\[(?:question|quest[aã]o)(?:\s+(\d+))?\]$/i);
     if(marker) {
-      question={number:marker[1]?Number(marker[1]):questions.length+1,blocks:[],alternatives:[]};
+      question={number:marker[1]?Number(marker[1]):questions.length+1,blocks:[]};
       questions.push(question);
       group=null;
       decoration=null;
@@ -251,11 +251,78 @@ async function formattedExamPDF(pages) {
   return pdf.output('blob');
 }
 
-async function exportExamZIP(pdf,questions) {
+function shuffledExamItems(items) {
+  const shuffled=[...items];
+  for(let i=shuffled.length-1;i>0;i--) {
+    const j=Math.floor(Math.random()*(i+1));
+    [shuffled[i],shuffled[j]]=[shuffled[j],shuffled[i]];
+  }
+  return shuffled;
+}
+
+function plainExamQuestion(question,number,shuffleAlternatives) {
+  const block=document.createElement('div');
+  block.className='exam-plain';
+  block.textContent=question.text;
+  if(!shuffleAlternatives) return {number,answer:question.answer,blocks:[block]};
+
+  const marker=/^[ \t]*(?:\(([A-E])\)|([A-E])[.)])[ \t]+/gim;
+  const starts=[...question.text.matchAll(marker)];
+  const labels=starts.map(entry=>(entry[1]||entry[2]).toUpperCase());
+  if(starts.length<3||labels.some((label,i)=>label!==letters[i])||!labels.includes(question.answer)) {
+    throw new Error('Questão '+number+': para embaralhar, use alternativas A), B), C)… com “Resposta: A”, ou use [alternatives] com + e -.');
+  }
+  block.textContent=question.text.slice(0,starts[0].index).trimEnd();
+  const options=starts.map((entry,i)=>{
+    const node=document.createElement('div');
+    node.className='exam-plain';
+    node.textContent=question.text.slice(entry.index+entry[0].length,starts[i+1]?.index).trim();
+    return {correct:labels[i]===question.answer,nodes:[node]};
+  });
+  return {number,answer:question.answer,blocks:[block,{columns:1,options}]};
+}
+
+function arrangeExam(questions,shuffleQuestions,shuffleAlternatives,previous) {
+  const originals=new Map(questions.map(q=>[q,q.blocks.find(block=>block.options)]));
+  const order=shuffleQuestions?shuffledExamItems(questions):[...questions];
+  const options=new Map();
+  if(shuffleAlternatives) {
+    for(const [q,group] of originals) options.set(q,shuffledExamItems(group.options));
+  }
+  const signature=()=>JSON.stringify(order.map(q=>[
+    q.number,options.get(q)?.map(option=>originals.get(q).options.indexOf(option))
+  ]));
+  if(signature()===previous) {
+    if(shuffleQuestions&&order.length>1) [order[0],order[1]]=[order[1],order[0]];
+    else if(shuffleAlternatives) {
+      const first=options.get(order[0]);
+      [first[0],first[1]]=[first[1],first[0]];
+    }
+  }
+  return {
+    signature:signature(),
+    questions:order.map((q,i)=>{
+      const number=shuffleQuestions?i+1:q.number;
+      if(!shuffleAlternatives) return {...q,number};
+      const reordered=options.get(q);
+      return {
+        number,
+        answer:letters[reordered.findIndex(option=>option.correct)],
+        blocks:q.blocks.map(block=>block===originals.get(q)?{...block,options:reordered}:block)
+      };
+    })
+  };
+}
+
+function formattedExamKey(questions) {
+  return questions.map(q=>q.number+'. '+q.answer).join('\n')+'\n';
+}
+
+async function exportExamZIP(pdf,questions,name) {
   const zip=new JSZip();
   zip.file('prova.pdf',pdf);
-  zip.file('gabarito.txt',questions.map(q=>q.number+'. '+q.answer).join('\n')+'\n');
-  save('prova.zip',await zip.generateAsync({type:'blob',compression:'DEFLATE'}),'application/zip');
+  zip.file('gabarito.txt',formattedExamKey(questions));
+  save(name+'.zip',await zip.generateAsync({type:'blob',compression:'DEFLATE'}),'application/zip');
 }
 
 function showWordFormatter() {
@@ -265,14 +332,25 @@ function showWordFormatter() {
     '<label>Professor(a)<input id="word-teacher" maxlength="120"></label>'+
     '<label>Turma<input id="word-class" maxlength="120"></label>'+
     '<details><summary>Como preparar o arquivo</summary><p>Inicie cada questão com <code>[question 1]</code> em uma linha própria. Antes das alternativas, use <code>[alternatives]</code> ou <code>[alternatives2]</code> para duas colunas. Inicie cada alternativa com <code>-</code> e marque a correta com <code>+</code>.</p></details>'+
-    '<button id="word-submit" class="primary">Gerar prova</button><p id="word-status" role="status"></p></form>'+
+    '<label class="check"><input id="word-shuffle-questions" type="checkbox"> Embaralhar questões</label>'+
+    '<label class="check"><input id="word-shuffle-options" type="checkbox"> Embaralhar alternativas</label>'+
+    '<p class="hint">Cada geração com embaralhamento cria uma versão. Baixe o gabarito correspondente antes de gerar a próxima.</p>'+
+    '<button id="word-submit" class="primary">Gerar prova</button><button id="word-key" type="button" hidden>Baixar gabarito da versão</button><p id="word-status" role="status"></p></form>'+
     '<section class="panel"><h2>Prévia da prova</h2><div class="exam-preview"><div id="word-preview"><p class="hint">Envie um TXT ou Word para visualizar a prova formatada.</p></div></div></section></div>';
   const form=$('word-exam');
   const button=$('word-submit');
   const status=$('word-status');
   const preview=$('word-preview');
   const fileInput=$('word-file');
+  const keyButton=$('word-key');
+  const shuffleQuestionsInput=$('word-shuffle-questions');
+  const shuffleOptionsInput=$('word-shuffle-options');
+  const orders=new Map();
+  let version=0;
   fileInput.onchange=()=>{
+    keyButton.hidden=true;
+    keyButton.onclick=null;
+    orders.clear();
     button.textContent=/\.txt$/i.test(fileInput.files[0]?.name||'')?'Baixar PDF':'Gerar PDF e gabarito (ZIP)';
   };
   form.onsubmit=async event=>{
@@ -280,7 +358,14 @@ function showWordFormatter() {
     const file=fileInput.files[0];
     if(!file) return;
     const labels=['word-title','word-teacher','word-class'].map(id=>$(id).value.trim());
+    const shuffleQuestions=shuffleQuestionsInput.checked;
+    const shuffleAlternatives=shuffleOptionsInput.checked;
+    const mode=JSON.stringify([shuffleQuestions,shuffleAlternatives]);
+    const shuffled=shuffleQuestions||shuffleAlternatives;
     button.disabled=true;
+    fileInput.disabled=true;
+    keyButton.hidden=true;
+    keyButton.onclick=null;
     status.className='hint';
     status.textContent='Lendo o documento…';
     try {
@@ -302,27 +387,37 @@ function showWordFormatter() {
       let questions=parseTaggedExam(html);
       if(!questions) {
         source??=(await mammoth.extractRawText(input)).value;
-        questions=parseExam(source).map((q,i)=>{
-          const block=document.createElement('div');
-          block.className='exam-plain';
-          block.textContent=q.text;
-          return {number:i+1,answer:q.answer,blocks:[block]};
-        });
+        questions=parseExam(source).map((q,i)=>plainExamQuestion(q,i+1,shuffleAlternatives));
         if(!questions.length||questions.length>100||(!isText&&questions.some(q=>!q.answer))) throw new Error('Use [question] e [alternatives] ou numere as questões. Para gerar um gabarito, indique cada resposta com “Resposta: A”.');
       }
+      const arranged=arrangeExam(questions,shuffleQuestions,shuffleAlternatives,orders.get(mode));
+      questions=arranged.questions;
       if(!form.isConnected) return;
       status.textContent=isText?'Diagramando a prova e gerando o PDF…':'Diagramando a prova e gerando o ZIP…';
       const pages=await paginateExam(preview,questions,labels);
       if(!form.isConnected) return;
       const pdf=await formattedExamPDF(pages);
       if(!form.isConnected) return;
-      if(isText) save(file.name.replace(/\.txt$/i,'.pdf'),pdf,'application/pdf');
-      else await exportExamZIP(pdf,questions);
-      status.textContent=(isText?'PDF':'ZIP')+' gerado com '+questions.length+' questão(ões).';
+      const nextVersion=version+1;
+      const suffix=shuffled?' - versão '+nextVersion:'';
+      const name=(isText?file.name.replace(/\.txt$/i,''):'prova')+suffix;
+      if(isText) {
+        save(name+'.pdf',pdf,'application/pdf');
+        if(questions.every(q=>q.answer)) {
+          keyButton.onclick=()=>save(name+' - gabarito.txt',formattedExamKey(questions));
+          keyButton.hidden=false;
+        }
+      } else await exportExamZIP(pdf,questions,name);
+      if(shuffled) {
+        version=nextVersion;
+        orders.set(mode,arranged.signature);
+      }
+      status.textContent=(isText?'PDF':'ZIP')+' gerado com '+questions.length+' questão(ões).'+
+        (shuffled?' Versão '+version+'.':'');
     } catch(error) {
       preview.replaceChildren();
       status.className='error';
       status.textContent=error.message;
-    } finally {button.disabled=false;}
+    } finally {button.disabled=false;fileInput.disabled=false;}
   };
 }
