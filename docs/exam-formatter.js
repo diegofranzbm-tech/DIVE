@@ -334,24 +334,23 @@ function showWordFormatter() {
     '<details><summary>Como preparar o arquivo</summary><p>Inicie cada questão com <code>[question 1]</code> em uma linha própria. Antes das alternativas, use <code>[alternatives]</code> ou <code>[alternatives2]</code> para duas colunas. Inicie cada alternativa com <code>-</code> e marque a correta com <code>+</code>.</p></details>'+
     '<label class="check"><input id="word-shuffle-questions" type="checkbox"> Embaralhar questões</label>'+
     '<label class="check"><input id="word-shuffle-options" type="checkbox"> Embaralhar alternativas</label>'+
-    '<p class="hint">Cada geração com embaralhamento cria uma versão. Baixe o gabarito correspondente antes de gerar a próxima.</p>'+
-    '<button id="word-submit" class="primary">Gerar prova</button><button id="word-key" type="button" hidden>Baixar gabarito da versão</button><p id="word-status" role="status"></p></form>'+
+    '<p class="hint">Cada versão com respostas marcadas inclui a prova e o gabarito no mesmo ZIP.</p>'+
+    '<button id="word-submit" class="primary">Gerar prova e gabarito</button><button id="word-pdf" type="button" hidden>Baixar só o PDF</button><p id="word-status" role="status"></p></form>'+
     '<section class="panel"><h2>Prévia da prova</h2><div class="exam-preview"><div id="word-preview"><p class="hint">Envie um TXT ou Word para visualizar a prova formatada.</p></div></div></section></div>';
   const form=$('word-exam');
   const button=$('word-submit');
   const status=$('word-status');
   const preview=$('word-preview');
   const fileInput=$('word-file');
-  const keyButton=$('word-key');
+  const pdfButton=$('word-pdf');
   const shuffleQuestionsInput=$('word-shuffle-questions');
   const shuffleOptionsInput=$('word-shuffle-options');
   const orders=new Map();
   let version=0;
   fileInput.onchange=()=>{
-    keyButton.hidden=true;
-    keyButton.onclick=null;
+    pdfButton.hidden=true;
+    pdfButton.onclick=null;
     orders.clear();
-    button.textContent=/\.txt$/i.test(fileInput.files[0]?.name||'')?'Baixar PDF':'Gerar PDF e gabarito (ZIP)';
   };
   form.onsubmit=async event=>{
     event.preventDefault();
@@ -364,15 +363,15 @@ function showWordFormatter() {
     const shuffled=shuffleQuestions||shuffleAlternatives;
     button.disabled=true;
     fileInput.disabled=true;
-    keyButton.hidden=true;
-    keyButton.onclick=null;
+    pdfButton.hidden=true;
+    pdfButton.onclick=null;
     status.className='hint';
     status.textContent='Lendo o documento…';
     try {
       const isText=/\.txt$/i.test(file.name);
       if(!isText&&!/\.docx$/i.test(file.name)) throw new Error('Envie um arquivo .txt ou .docx.');
       const dependencies=[loadExamStyles(),...examDependencies.map(name=>library('vendor/exam/'+name+'.js'))];
-      if(!isText) dependencies.push(library('mammoth.js'),library('vendor/exam/jszip.js'));
+      if(!isText) dependencies.push(library('mammoth.js'));
       await Promise.all(dependencies);
       let input, source, html;
       if(isText) {
@@ -393,7 +392,8 @@ function showWordFormatter() {
       const arranged=arrangeExam(questions,shuffleQuestions,shuffleAlternatives,orders.get(mode));
       questions=arranged.questions;
       if(!form.isConnected) return;
-      status.textContent=isText?'Diagramando a prova e gerando o PDF…':'Diagramando a prova e gerando o ZIP…';
+      const hasKey=questions.every(q=>q.answer);
+      status.textContent=hasKey?'Gerando a prova e o gabarito…':'Gerando a prova em PDF…';
       const pages=await paginateExam(preview,questions,labels);
       if(!form.isConnected) return;
       const pdf=await formattedExamPDF(pages);
@@ -401,19 +401,20 @@ function showWordFormatter() {
       const nextVersion=version+1;
       const suffix=shuffled?' - versão '+nextVersion:'';
       const name=(isText?file.name.replace(/\.txt$/i,''):'prova')+suffix;
-      if(isText) {
-        save(name+'.pdf',pdf,'application/pdf');
-        if(questions.every(q=>q.answer)) {
-          keyButton.onclick=()=>save(name+' - gabarito.txt',formattedExamKey(questions));
-          keyButton.hidden=false;
-        }
-      } else await exportExamZIP(pdf,questions,name);
+      if(hasKey) {
+        await library('vendor/exam/jszip.js');
+        if(!form.isConnected) return;
+        await exportExamZIP(pdf,questions,name);
+        pdfButton.onclick=()=>save(name+'.pdf',pdf,'application/pdf');
+        pdfButton.hidden=false;
+      } else save(name+'.pdf',pdf,'application/pdf');
       if(shuffled) {
         version=nextVersion;
         orders.set(mode,arranged.signature);
       }
-      status.textContent=(isText?'PDF':'ZIP')+' gerado com '+questions.length+' questão(ões).'+
-        (shuffled?' Versão '+version+'.':'');
+      status.textContent=(hasKey?'ZIP com prova e gabarito':'PDF')+' gerado com '+questions.length+' questão(ões).'+
+        (shuffled?' Versão '+version+'.':'')+
+        (hasKey?'':' Para incluir o gabarito, indique a resposta correta de cada questão no arquivo.');
     } catch(error) {
       preview.replaceChildren();
       status.className='error';
