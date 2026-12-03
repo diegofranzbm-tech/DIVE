@@ -287,7 +287,7 @@ function savedRosters() {
 }
 
 async function readRosterWorkbook(file) {
-  const name=file.name.replace(/\.xlsx$/i,'').trim();
+  const name=file.name.replace(/\.xlsx$/i,'').trim().replace(/^(CFP - [4-7])PEL( - 2026-2027)$/,'$1ºPEL$2');
   if(!cataloguedRosters.includes(name)) {
     return {name,people:await participants(file),ignored:0};
   }
