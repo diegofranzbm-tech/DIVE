@@ -11,7 +11,7 @@ const views = {
   gabarito:['Gerador de gabarito','Selecione a resposta correta de cada questão e baixe o gabarito.'],
   formatador:['Formatador de prova','Envie um TXT ou Word para baixar a prova em PDF e o gabarito correspondente no mesmo ZIP.'],
   prova:['Gerador de prova','Monte uma avaliação selecionando questões do seu banco local.'],
-  corretor:['Corretor em lote','Corrija cartões do Folha Certa a partir de um PDF ou de imagens digitalizadas.']
+  corretor:['Corretor em lote','Corrija cartões do Folha certa - CEBM a partir de um PDF ou de imagens digitalizadas.']
 };
 const scripts = new Map();
 function library(file) {
@@ -54,10 +54,11 @@ function config() {
     n:Number($('count').value), a:Number($('alternatives').value),
     half:$('half')?.checked && Number($('count').value)<=30,
     labels:range(4).map(i => $('label'+i)?.value.trim() || ''),
-    id:$('identification')?.value || 'text', logo:currentLogo
+    id:$('identification')?.value || 'text', logo:currentLogo || defaultLogo
   };
 }
 
+const defaultLogo='cebm.webp';
 let currentLogo='';
 const halfHeight=148.5;
 const halfMarks=[[9,9],[201,9],[9,139.5],[201,139.5]];
@@ -161,7 +162,7 @@ function showSheets() {
     dimensions()+'<label class="check full"><input type="checkbox" id="half"> Duas folhas por página</label></div>'+
     '<div class="section stack"><h2>Participantes</h2><label>Identificação<select id="identification">'+range(6).map(i=>'<option '+(i===3?'selected':'')+' value="'+(i+2)+'">Numérico, '+(i+2)+' dígitos</option>').join('')+'<option value="text">Alfanumérico ou numérico longo</option><option value="none">Somente nome</option></select></label>'+
     '<label>Importar participantes <small>(opcional)</small><input type="file" id="people" accept=".csv,.xlsx"></label>'+
-    '<div class="hint">Colunas: ID, nome e sobrenome. IDs numéricos curtos recebem zeros à esquerda.</div><label>Logotipo <small>(opcional)</small><input type="file" id="logo" accept="image/png,image/jpeg,image/webp"></label><div class="row"><button type="button" id="sample">Exemplo CSV</button><button type="button" id="sample-xlsx">Exemplo Excel</button></div></div>'+
+    '<div class="hint">Colunas: ID, nome e sobrenome. IDs numéricos curtos recebem zeros à esquerda.</div><label>Substituir o brasão do CEBM <small>(opcional)</small><input type="file" id="logo" accept="image/png,image/jpeg,image/webp"></label><div class="row"><button type="button" id="sample">Exemplo CSV</button><button type="button" id="sample-xlsx">Exemplo Excel</button></div></div>'+
     '<div class="actions"><button class="primary">Imprimir ou salvar PDF</button></div><p id="sheet-status" role="status"></p></form>'+
     '<section class="panel"><div class="preview-head"><h2>Prévia da folha</h2><span class="meta" id="paper-meta"></span></div><div class="preview-box"><div class="preview-page" id="paper"></div></div></section></div>';
   currentLogo='';
