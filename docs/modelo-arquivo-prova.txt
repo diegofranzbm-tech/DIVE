@@ -1,15 +1,17 @@
-1. Quantos minutos há em uma hora?
-A) 30 minutos
-B) 60 minutos
-C) 75 minutos
-D) 90 minutos
-E) 100 minutos
-Resposta: B
+[question 1]
+Quantos minutos há em uma hora?
+[alternatives]
+- 30 minutos
++ 60 minutos
+- 75 minutos
+- 90 minutos
+- 100 minutos
 
-2. Quantos centímetros há em um metro?
-A) 10 centímetros
-B) 50 centímetros
-C) 100 centímetros
-D) 150 centímetros
-E) 200 centímetros
-Resposta: C
+[question 2]
+Quantos centímetros há em um metro?
+[alternatives]
+- 10 centímetros
+- 50 centímetros
++ 100 centímetros
+- 150 centímetros
+- 200 centímetros

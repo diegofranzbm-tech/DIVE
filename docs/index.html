@@ -24,7 +24,7 @@
     <section class="panel">
       <h2>Manual completo em PDF</h2>
       <p>Consulte os modelos de prova, gabarito e lista de participantes, além das orientações de impressão, digitalização e revisão das notas.</p>
-      <div class="actions"><a class="button tutorial-download" href="tutorial-folha-certa-cebm.pdf?v=3" download>Baixar manual completo (PDF)</a></div>
+      <div class="actions"><a class="button tutorial-download" href="tutorial-folha-certa-cebm.pdf?v=4" download>Baixar manual completo (PDF)</a></div>
     </section>
     <section class="panel">
       <h2>Passo a passo</h2>
@@ -37,31 +37,33 @@
 2,C</code></pre>
           <h3>Como montar o arquivo da prova</h3>
           <ol>
-            <li>Comece diretamente com <b>1. Enunciado</b> e numere as questões em sequência. Digite a numeração no texto, mesmo no Word.</li>
-            <li>Escreva cinco alternativas, de <b>A)</b> a <b>E)</b>, uma por linha. Abaixo da última, indique a letra correta no formato <b>Resposta: B</b>. Deixe uma linha em branco antes da próxima questão.</li>
+            <li>Comece cada questão com <b>[question 1]</b>, <b>[question 2]</b> e assim por diante, sempre em uma linha própria. Escreva o enunciado logo abaixo.</li>
+            <li>Antes das opções, escreva <b>[alternatives]</b> em uma linha própria. Escreva cinco alternativas, uma por linha, com <b>+</b> no início da correta e <b>-</b> no início das outras quatro. O site atribui as letras de A a E pela ordem. No Word, mantenha os sinais como texto.</li>
             <li>Salve como Word <b>.docx</b> ou texto <b>.txt</b> em UTF-8. Envie o arquivo ao <a href="#formatador">Formatador de Prova</a>, preencha título, professor e turma no formulário e confira a prévia e o PDF.</li>
           </ol>
           <p>Modelo com duas questões e cinco alternativas:</p>
-          <pre class="tutorial-model"><code>1. Quantos minutos há em uma hora?
-A) 30 minutos
-B) 60 minutos
-C) 75 minutos
-D) 90 minutos
-E) 100 minutos
-Resposta: B
+          <pre class="tutorial-model"><code>[question 1]
+Quantos minutos há em uma hora?
+[alternatives]
+- 30 minutos
++ 60 minutos
+- 75 minutos
+- 90 minutos
+- 100 minutos
 
-2. Quantos centímetros há em um metro?
-A) 10 centímetros
-B) 50 centímetros
-C) 100 centímetros
-D) 150 centímetros
-E) 200 centímetros
-Resposta: C</code></pre>
-          <p><a href="modelo-arquivo-prova.txt" download>Baixar modelo de arquivo da prova (.txt)</a></p>
+[question 2]
+Quantos centímetros há em um metro?
+[alternatives]
+- 10 centímetros
+- 50 centímetros
++ 100 centímetros
+- 150 centímetros
+- 200 centímetros</code></pre>
+          <p><a href="modelo-arquivo-prova.txt?v=2" download>Baixar modelo de arquivo da prova (.txt)</a></p>
           <details>
             <summary>Prompt para ajustar o arquivo da prova</summary>
             <p>Use esta sugestão para preparar o arquivo que será enviado ao <a href="#formatador">Formatador de Prova</a>. Revise o texto devolvido e salve em Word (.docx) ou TXT em UTF-8.</p>
-            <blockquote>Reformate o texto da prova para o Folha certa - CEBM. Preserve os enunciados, a ordem das questões, a ordem das alternativas e as respostas corretas informadas. Numere as questões em sequência a partir de 1. Use exatamente cinco alternativas, de A) a E), uma por linha. Em seguida, escreva “Resposta: B”, trocando B pela letra correta. Se faltar uma alternativa ou a resposta correta, sinalize a pendência separadamente para revisão. Entregue o texto pronto para copiar, com uma linha em branco entre questões.</blockquote>
+            <blockquote>Reformate o texto da prova para o Folha certa - CEBM. Preserve os enunciados, a ordem das questões, a ordem das alternativas e as respostas corretas informadas. Comece cada questão com [question 1], [question 2] e assim por diante, em uma linha própria. Escreva o enunciado e, na linha seguinte, use [alternatives]. Escreva cinco alternativas, uma por linha, iniciando a correta com + e as outras quatro com -. Omita as letras A a E no arquivo, pois o site as acrescenta pela ordem. Se faltar uma alternativa ou a resposta correta, sinalize a pendência separadamente para revisão. Entregue o texto pronto para copiar, com uma linha em branco entre questões.</blockquote>
           </details>
         </li>
         <li>
