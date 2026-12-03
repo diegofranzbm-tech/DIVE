@@ -39,3 +39,7 @@
 .tutorial-steps{padding-left:1.4rem;margin:0}
 .tutorial-steps li+li{margin-top:.8rem}
 .tutorial-steps a{color:var(--accent);font-weight:700;text-decoration:underline}
+
+.tutorial-model{max-width:100%;overflow:auto;padding:10px 12px;border-radius:8px;background:#edf5f1;font-size:.86rem}
+.tutorial-steps blockquote{margin:8px 0 0;padding:8px 12px;border-left:3px solid var(--accent);background:#edf5f1}
+.tutorial-guide > .panel{min-width:0}

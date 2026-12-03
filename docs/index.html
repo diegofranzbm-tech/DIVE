@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="pt-BR">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Folha certa - CEBM</title><link rel="icon" type="image/webp" href="cebm.webp"><meta name="description" content="Prepare provas, folhas de respostas e corrija avaliações em lote."><link rel="stylesheet" href="style.css?v=4"><script defer src="exam-formatter.js?v=3"></script><script defer src="grade-reports.js?v=3"></script><script defer src="app.js?v=6"></script></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Folha certa - CEBM</title><link rel="icon" type="image/webp" href="cebm.webp"><meta name="description" content="Prepare provas, folhas de respostas e corrija avaliações em lote."><link rel="stylesheet" href="style.css?v=5"><script defer src="exam-formatter.js?v=3"></script><script defer src="grade-reports.js?v=3"></script><script defer src="app.js?v=6"></script></head>
 <body>
 <aside class="sidebar">
   <a class="brand" href="#folhas"><img class="brand-icon" src="cebm.webp" width="38" height="38" alt=""> <span>Folha certa - CEBM</span></a>
@@ -24,16 +24,29 @@
     <section class="panel">
       <h2>Manual completo em PDF</h2>
       <p>Consulte os modelos de prova, gabarito e lista de participantes, além das orientações de impressão, digitalização e revisão das notas.</p>
-      <div class="actions"><a class="button tutorial-download" href="tutorial-folha-certa-cebm.pdf" download>Baixar manual completo (PDF)</a></div>
+      <div class="actions"><a class="button tutorial-download" href="tutorial-folha-certa-cebm.pdf?v=2" download>Baixar manual completo (PDF)</a></div>
     </section>
     <section class="panel">
       <h2>Passo a passo</h2>
-      <ol class="tutorial-steps">
-        <li><a href="#formatador">Formate a prova</a>. Envie um Word (.docx) ou TXT com questões numeradas, alternativas em linhas separadas e a resposta correta de cada questão. Guarde a prova e o gabarito da mesma versão.</li>
-        <li><a href="#gabarito">Confira o gabarito</a>. Se a prova já estiver pronta, selecione as respostas no Gerador de gabarito e baixe o TXT. Confira a quantidade de questões e de alternativas.</li>
-        <li><a href="#folhas">Gere as folhas de respostas</a>. Configure as mesmas questões e alternativas da prova. Para preencher os nomes, importe um CSV ou Excel com as colunas ID, nome e sobrenome.</li>
+      <ol class="tutorial-steps" start="2">
+        <li>
+          <a href="#gabarito">Gere o gabarito no site</a>. Confira a versão final da prova, informe a quantidade de questões, selecione <strong>5 alternativas (A a E)</strong> e configure uma ou duas folhas por página conforme os cartões. Marque uma resposta correta por questão e clique em <strong>Baixar gabarito TXT</strong>. Use esse arquivo na correção.
+          <p>Exemplo para uma prova de duas questões: marque <strong>B</strong> na questão 1 e <strong>C</strong> na questão 2. Com uma folha por página, o arquivo baixado fica assim:</p>
+          <pre class="tutorial-model"><code># Folha Certa | alternativas=5 | folhas=1
+1,B
+2,C</code></pre>
+          <details>
+            <summary>Prompt para ajustar o arquivo da prova</summary>
+            <p>Use esta sugestão para preparar o arquivo que será enviado ao <a href="#formatador">Formatador de Prova</a>. Revise o texto devolvido e salve em Word (.docx) ou TXT em UTF-8.</p>
+            <blockquote>Reformate o texto da prova para o Folha certa - CEBM. Preserve os enunciados, a ordem das questões, a ordem das alternativas e as respostas corretas informadas. Numere as questões em sequência a partir de 1. Use exatamente cinco alternativas, de A) a E), uma por linha. Em seguida, escreva “Resposta: B”, trocando B pela letra correta. Se faltar uma alternativa ou a resposta correta, sinalize a pendência separadamente para revisão. Entregue o texto pronto para copiar, com uma linha em branco entre questões.</blockquote>
+          </details>
+        </li>
+        <li>
+          <a href="#folhas">Gere as folhas de respostas</a>. Use a quantidade de questões da prova e selecione <strong>5 alternativas</strong>. Para identificar os participantes, use a planilha Excel <strong>.xlsx</strong> com as colunas <strong>ID, NOME e SOBRENOME</strong> nessa ordem. Substitua os dados fictícios e mantenha a coluna ID como texto para preservar os zeros à esquerda.
+          <p><a href="modelo-participantes.xlsx" download>Baixar modelo de participantes (.xlsx)</a></p>
+        </li>
         <li><strong>Imprima e digitalize.</strong> Use papel A4 e mantenha as quatro marcas de alinhamento visíveis. O corretor aceita PDF, JPG, JPEG, PNG e WebP.</li>
-        <li><a href="#corretor">Corrija e revise</a>. Envie os cartões, o gabarito e a mesma lista de participantes usada na geração. Revise as marcações e baixe o Excel, a lista de notas e o relatório individual em PDF.</li>
+        <li><a href="#corretor">Corrija e revise</a>. Envie os cartões, o gabarito TXT baixado da aba Gabarito e a mesma planilha XLSX usada na geração. Revise as marcações e baixe o Excel, a lista de notas e o relatório individual em PDF.</li>
       </ol>
     </section>
   </div>
