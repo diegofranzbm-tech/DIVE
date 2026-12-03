@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="pt-BR">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Folha certa - CEBM</title><link rel="icon" type="image/webp" href="cebm.webp"><meta name="description" content="Prepare provas, folhas de respostas e corrija avaliações em lote."><link rel="stylesheet" href="style.css?v=3"><script defer src="exam-formatter.js?v=3"></script><script defer src="grade-reports.js?v=3"></script><script defer src="app.js?v=5"></script></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Folha certa - CEBM</title><link rel="icon" type="image/webp" href="cebm.webp"><meta name="description" content="Prepare provas, folhas de respostas e corrija avaliações em lote."><link rel="stylesheet" href="style.css?v=4"><script defer src="exam-formatter.js?v=3"></script><script defer src="grade-reports.js?v=3"></script><script defer src="app.js?v=6"></script></head>
 <body>
 <aside class="sidebar">
   <a class="brand" href="#folhas"><img class="brand-icon" src="cebm.webp" width="38" height="38" alt=""> <span>Folha certa - CEBM</span></a>
@@ -13,10 +13,30 @@
   </nav>
   <p class="nav-caption">Avaliações</p>
   <nav aria-label="Avaliações"><a href="#corretor"><span>◎</span> Corretor em lote</a></nav>
+  <nav aria-label="Ajuda"><a href="#tutorial"><span aria-hidden="true">ⓘ</span> Tutorial</a></nav>
 </aside>
 <main>
   <header><div class="crumb" id="crumb"></div><span class="locale">PT-BR</span></header>
   <div class="content"><h1 id="title"></h1><p id="description" class="intro"></p><div id="view"></div></div>
 </main>
+<template id="tutorial-content">
+  <div class="tutorial-guide stack">
+    <section class="panel">
+      <h2>Manual completo em PDF</h2>
+      <p>Consulte os modelos de prova, gabarito e lista de participantes, além das orientações de impressão, digitalização e revisão das notas.</p>
+      <div class="actions"><a class="button tutorial-download" href="tutorial-folha-certa-cebm.pdf" download>Baixar manual completo (PDF)</a></div>
+    </section>
+    <section class="panel">
+      <h2>Passo a passo</h2>
+      <ol class="tutorial-steps">
+        <li><a href="#formatador">Formate a prova</a>. Envie um Word (.docx) ou TXT com questões numeradas, alternativas em linhas separadas e a resposta correta de cada questão. Guarde a prova e o gabarito da mesma versão.</li>
+        <li><a href="#gabarito">Confira o gabarito</a>. Se a prova já estiver pronta, selecione as respostas no Gerador de gabarito e baixe o TXT. Confira a quantidade de questões e de alternativas.</li>
+        <li><a href="#folhas">Gere as folhas de respostas</a>. Configure as mesmas questões e alternativas da prova. Para preencher os nomes, importe um CSV ou Excel com as colunas ID, nome e sobrenome.</li>
+        <li><strong>Imprima e digitalize.</strong> Use papel A4 e mantenha as quatro marcas de alinhamento visíveis. O corretor aceita PDF, JPG, JPEG, PNG e WebP.</li>
+        <li><a href="#corretor">Corrija e revise</a>. Envie os cartões, o gabarito e a mesma lista de participantes usada na geração. Revise as marcações e baixe o Excel, a lista de notas e o relatório individual em PDF.</li>
+      </ol>
+    </section>
+  </div>
+</template>
 <div id="print" aria-hidden="true"></div>
 </body></html>

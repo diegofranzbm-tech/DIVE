@@ -32,3 +32,10 @@
 .exam-indent{margin-left:24px;white-space:pre-line}
 .exam-boxed{border:1px solid #8a9e98;background:#f1f5f3;padding:8px;margin:6px 0 10px}
 .exam-plain{white-space:pre-wrap;margin-bottom:8px}
+
+.tutorial-guide{max-width:820px;gap:18px}
+.tutorial-download{display:inline-block;background:var(--accent);border-color:var(--accent);color:#fff}
+.tutorial-download:hover{background:#005542}
+.tutorial-steps{padding-left:1.4rem;margin:0}
+.tutorial-steps li+li{margin-top:.8rem}
+.tutorial-steps a{color:var(--accent);font-weight:700;text-decoration:underline}

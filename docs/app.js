@@ -7,6 +7,7 @@ const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({
   '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
 })[c]);
 const views = {
+  tutorial:['Tutorial','Aprenda a preparar a prova, gerar as folhas de respostas e corrigir a turma.'],
   folhas:['Folhas de respostas','Configure o cartão-resposta, veja a prévia e baixe o PDF em A4.'],
   gabarito:['Gerador de gabarito','Selecione a resposta correta de cada questão e baixe o gabarito.'],
   formatador:['Formatador de prova','Envie um TXT ou Word para baixar a prova em PDF e o gabarito correspondente no mesmo ZIP.'],
@@ -765,18 +766,22 @@ function renderResults(target,results,key,a,errors) {
   });
 }
 
+function showTutorial() {
+  $('view').replaceChildren($('tutorial-content').content.cloneNode(true));
+}
+
 function route(){
   const requested=location.hash.slice(1);
   const page=Object.hasOwn(views,requested)?requested:'folhas';
   const [title,description]=views[page];
   $('title').textContent=title;
   $('description').textContent=description;
-  $('crumb').textContent=(page==='corretor'?'Avaliações':'Ferramentas')+' / '+title;
+  $('crumb').textContent=(page==='tutorial'?'Ajuda':page==='corretor'?'Avaliações':'Ferramentas')+' / '+title;
   document.querySelectorAll('nav a').forEach(a=>{
     if(a.hash==='#'+page) a.setAttribute('aria-current','page');
     else a.removeAttribute('aria-current');
   });
-  ({folhas:showSheets,gabarito:showKey,formatador:showWordFormatter,prova:showBuilder,corretor:showGrader})[page]();
+  ({folhas:showSheets,gabarito:showKey,formatador:showWordFormatter,prova:showBuilder,corretor:showGrader,tutorial:showTutorial})[page]();
 }
 addEventListener('hashchange',route);
 route();
