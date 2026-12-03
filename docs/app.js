@@ -82,16 +82,19 @@ function idPanel(c,p,top) {
     });
     return out.join('');
   }
-  if(!p.id || p.id.length>100 || !window.qrcode) return '';
+  return p.id ? qrPanel(encodeURIComponent(idValue(p.id,c.id)),138,top+20,46) : '';
+}
+function qrPanel(value,left,top,width) {
+  if(!window.qrcode) return '';
   const qr=qrcode(0,'M');
-  qr.addData(encodeURIComponent(idValue(p.id,c.id)));
+  qr.addData(value);
   qr.make();
-  const n=qr.getModuleCount(), scale=46/(n+8);
+  const n=qr.getModuleCount(), scale=width/(n+8);
   const modules=[];
   for(let y=0;y<n;y++) for(let x=0;x<n;x++) {
     if(qr.isDark(y,x)) modules.push('M'+x+' '+y+'h1v1h-1z');
   }
-  return '<path fill="#000" shape-rendering="crispEdges" transform="translate('+(138+4*scale)+' '+(top+20+4*scale)+') scale('+scale+')" d="'+modules.join('')+'"/>';
+  return '<path fill="#000" shape-rendering="crispEdges" transform="translate('+(left+4*scale)+' '+(top+4*scale)+') scale('+scale+')" d="'+modules.join('')+'"/>';
 }
 
 const fiducials = [[9,9],[201,9],[9,288],[201,288]];
@@ -108,10 +111,72 @@ function locations(n,a,half,slot=0) {
 function svgText(x,y,value,size=3.3,extra='') {
   return '<text x="'+x+'" y="'+y+'" font-size="'+size+'" '+extra+'>'+esc(value)+'</text>';
 }
+function framedLocations(n,a) {
+  const columns=n>50?4:n>25?3:2;
+  const rows=Math.ceil(n/columns);
+  const band=6.05;
+  const columnWidth=12+a*6;
+  return range(n).map(q=>{
+    const x=105-columns*columnWidth/2+Math.floor(q/rows)*columnWidth;
+    const y=181+(q%rows-(rows-1)/2)*band;
+    return {x,y,bubbles:range(a).map(i=>[x+10+i*6,y])};
+  });
+}
+
+function framedSheet(c,p) {
+  const out=[];
+  const border=(x,y,w,h,weight=.3)=>'<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" fill="none" stroke="#000" stroke-width="'+weight+'"/>';
+  function field(x,y,w,h,label,value='',align='start') {
+    out.push(border(x,y,w,h));
+    const tx=align==='end'?x+w-3:x+3;
+    out.push(svgText(tx,y+.9,label,2.2,'text-anchor="'+align+'" stroke="white" stroke-width="1.6" paint-order="stroke"'));
+    out.push(svgText(tx,y+5.5,value,3,'text-anchor="'+align+'" '+(value.length>w/1.6?'textLength="'+(w-6)+'" lengthAdjust="spacingAndGlyphs"':'')));
+  }
+  if(c.logo) out.push('<image x="17.5" y="19.3" width="16" height="16" href="'+esc(c.logo)+'"/>');
+  const labels=[c.labels[0]||'Folha de respostas',...c.labels.slice(1).filter(Boolean)];
+  labels.forEach((label,i)=>out.push(svgText(17.5,40+i*5.1,label,i?3.5:4.4,
+    (i?'':'font-weight="700" ')+(label.length>(i?48:35)?'textLength="105" lengthAdjust="spacingAndGlyphs"':''))));
+  const instructions=[
+    'Use caneta preta ou azul-escura.',
+    'Pinte cada bolha por inteiro.',
+    'Marque uma alternativa por questão.',
+    'Se alterar uma resposta, apague a marca anterior.',
+    'Mantenha a folha lisa e sem dobras.'
+  ];
+  out.push(svgText(17.5,63,'Instruções',3.1,'font-weight="700"'));
+  instructions.forEach((line,i)=>out.push(svgText(17.5,68.4+i*4.5,(i+1)+'. '+line,3.05)));
+  out.push(svgText(17.5,94.5,'Preenchimento correto:',3.05));
+  out.push('<circle cx="58.5" cy="93.5" r="2.15"/>');
+  out.push(svgText(63.5,94.5,'Incorretos:',3.05));
+  out.push('<g fill="none" stroke="#000" stroke-width=".4"><circle cx="85" cy="93.5" r="2.15"/><path d="m83.4 91.9 3.2 3.2m0-3.2-3.2 3.2"/><circle cx="92" cy="93.5" r="2.15"/><path d="m90.6 93.5 1 1 1.8-2.2"/></g>');
+  if(c.id!=='none') {
+    field(126.5,19.3,66.5,8.8,'ID acadêmico',p.id?idValue(p.id,c.id):'','end');
+    out.push(border(126.5,31.5,66.5,65.5,.9));
+    out.push('<g transform="translate(0 21)">'+idPanel(c,p,0)+'</g>');
+  }
+
+  out.push(border(17.5,100.5,176,157,.9));
+  const rows=Math.ceil(c.n/(c.n>50?4:c.n>25?3:2));
+  framedLocations(c.n,c.a).forEach(({x,y,bubbles},i)=>{
+    if(i%rows%2) out.push('<rect x="'+(x+1)+'" y="'+(y-3)+'" width="'+(6+c.a*6)+'" height="6" fill="#eee"/>');
+    out.push(svgText(x+5,y+1,i+1,2.65,'text-anchor="middle" fill="#555"'));
+    bubbles.forEach(([bx,by],j)=>{
+      out.push('<circle cx="'+bx+'" cy="'+by+'" r="2.05" fill="white" stroke="#555" stroke-width=".23"/>');
+      out.push(svgText(bx,by+.75,letters[j],2.15,'text-anchor="middle" fill="#777"'));
+    });
+  });
+  out.push(qrPanel('DIVE:'+c.n+':'+c.a,14.5,257,26.5));
+  field(41.5,261.5,152,8.5,'Nome',p.name||'');
+  field(41.5,272.7,42,8.5,'Data');
+  field(85,272.7,108.5,8.5,'Assinatura');
+  return out.join('');
+}
+
 function sheet(c, people) {
   const svg = ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 210 297" role="img" aria-label="Folha de respostas"><rect width="210" height="297" fill="white"/><g fill="#000" font-family="Arial, sans-serif">'];
   const marks=c.half?[...halfMarks,...halfMarks.map(([x,y])=>[x,y+halfHeight])]:fiducials;
   svg.push(...marks.map(([x,y])=>'<rect x="'+(x-2)+'" y="'+(y-2)+'" width="4" height="4"/>'));
+  if (!c.half) return [...svg,framedSheet(c,people[0]),'</g></svg>'].join('');
   for (const [slot,p] of people.entries()) {
     const top = slot*halfHeight;
     const bounded=(value,max)=>String(value).length>max ? 'textLength="112" lengthAdjust="spacingAndGlyphs"' : '';
@@ -236,6 +301,7 @@ function showSheets() {
     };
     reader.readAsDataURL(file);
   };
+  library('qrcode.js').then(()=>{if ($('paper')) refresh();}).catch(()=>{});
   $('sheets').oninput=refresh;
   $('people').onchange=async ()=>{
     const id=++loadID;
@@ -274,6 +340,10 @@ function showSheets() {
     }
     const list=people.length?people:c.half?[{},{}]:[{}];
     const per=c.half?2:1;
+    try { await library('qrcode.js'); } catch (error) {
+      $('sheet-status').textContent=error.message;
+      return;
+    }
     if (e.submitter?.id==='sheet-print') {
       print(range(Math.ceil(list.length/per)).map(i=>'<div class="printed">'+sheet(c,list.slice(i*per,i*per+per))+'</div>').join(''));
       return;
@@ -517,9 +587,14 @@ function scanPage(canvas,c) {
     const qr=jsQR(pixels,size,size,{inversionAttempts:'dontInvert'});
     try {return qr?decodeURIComponent(qr.data):'';} catch {return '';}
   }
+  const framed=!c.half && [100.5,257.5].every(y=>
+    [28,65,105,145,180].filter(x=>
+      [-.5,0,.5].some(offset=>fill(x,y+offset,.3)>.65)
+    ).length>=4
+  );
   return range(c.half&&!cut?2:1).map(slot=>({
-    id:readID(slot*halfHeight),
-    answers:locations(c.n,c.a,c.half,slot).map(({bubbles})=>{
+    id:readID(framed?21:slot*halfHeight),
+    answers:(framed?framedLocations(c.n,c.a):locations(c.n,c.a,c.half,slot)).map(({bubbles})=>{
       const index=marked(bubbles);
       return index===-1?'':index===-2?'?':letters[index];
     })
