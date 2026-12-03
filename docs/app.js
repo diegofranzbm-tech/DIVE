@@ -7,7 +7,7 @@ const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({
   '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
 })[c]);
 const views = {
-  folhas:['Folhas de respostas','Configure o cartão-resposta, veja a prévia e imprima em A4.'],
+  folhas:['Folhas de respostas','Configure o cartão-resposta, veja a prévia e baixe o PDF em A4.'],
   gabarito:['Gerador de gabarito','Selecione a resposta correta de cada questão e baixe o gabarito.'],
   formatador:['Formatador de prova','Envie um TXT ou Word para baixar a prova em PDF e o gabarito correspondente no mesmo ZIP.'],
   prova:['Gerador de prova','Monte uma avaliação selecionando questões do seu banco local.'],
@@ -127,6 +127,8 @@ function sheet(c, people) {
       svg.push(idPanel(c,p,top));
     }
     svg.push(svgText(14,top+62,'Preencha completamente uma única bolha por questão.',3.2));
+    svg.push(svgText(14,top+70,'Data: ____/____/________',3.1));
+    svg.push(svgText(68,top+70,'Assinatura: ______________________________',3.1));
     svg.push(svgText(196,top+20,c.n+' questões','3.4','text-anchor="end"'));
     for (const [i,{x,y,bubbles}] of locations(c.n,c.a,c.half,slot).entries()) {
       svg.push(svgText(x,y+1.1,i+1,3.1,'font-weight="700"'));
@@ -138,6 +140,42 @@ function sheet(c, people) {
   }
   if(c.half) svg.push('<path d="M8 148.5h194" stroke="#666" stroke-width=".3" stroke-dasharray="2 2"/>');
   return svg.join('')+'</g></svg>';
+}
+
+async function downloadSheetsPDF(config, people, perPage) {
+  await library('vendor/exam/jspdf.js');
+  if (config.logo === defaultLogo) {
+    const response = await fetch(defaultLogo);
+    if (!response.ok) throw new Error('Não foi possível carregar o brasão do CEBM.');
+    const logo = await response.blob();
+    config = {...config, logo: await new Promise((resolve,reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(logo);
+    })};
+  }
+  const pdf = new window.jspdf.jsPDF({unit:'mm',format:'a4',compress:true});
+  const canvas = document.createElement('canvas');
+  canvas.width = 210*8;
+  canvas.height = 297*8;
+  const ctx = canvas.getContext('2d');
+  for (let start=0; start<people.length; start+=perPage) {
+    const drawing = sheet(config, people.slice(start,start+perPage))
+      .replace('<svg ', '<svg width="1680" height="2376" ');
+    const url = URL.createObjectURL(new Blob([drawing],{type:'image/svg+xml;charset=utf-8'}));
+    try {
+      const image = new Image();
+      image.src = url;
+      await image.decode();
+      ctx.drawImage(image,0,0);
+      if (start) pdf.addPage();
+      pdf.addImage(canvas,'PNG',0,0,210,297,undefined,'FAST');
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+  pdf.save('folhas-respostas.pdf');
 }
 
 async function tableRows(file) {
@@ -163,7 +201,7 @@ function showSheets() {
     '<div class="section stack"><h2>Participantes</h2><label>Identificação<select id="identification">'+range(6).map(i=>'<option '+(i===3?'selected':'')+' value="'+(i+2)+'">Numérico, '+(i+2)+' dígitos</option>').join('')+'<option value="text">Alfanumérico ou numérico longo</option><option value="none">Somente nome</option></select></label>'+
     '<label>Importar participantes <small>(opcional)</small><input type="file" id="people" accept=".csv,.xlsx"></label>'+
     '<div class="hint">Colunas: ID, nome e sobrenome. IDs numéricos curtos recebem zeros à esquerda.</div><label>Substituir o brasão do CEBM <small>(opcional)</small><input type="file" id="logo" accept="image/png,image/jpeg,image/webp"></label><div class="row"><button type="button" id="sample">Exemplo CSV</button><button type="button" id="sample-xlsx">Exemplo Excel</button></div></div>'+
-    '<div class="actions"><button class="primary">Imprimir ou salvar PDF</button></div><p id="sheet-status" role="status"></p></form>'+
+    '<div class="actions"><button class="primary">Baixar PDF</button><button type="submit" id="sheet-print">Imprimir</button></div><p id="sheet-status" role="status"></p></form>'+
     '<section class="panel"><div class="preview-head"><h2>Prévia da folha</h2><span class="meta" id="paper-meta"></span></div><div class="preview-box"><div class="preview-page" id="paper"></div></div></section></div>';
   currentLogo='';
   let people=[];
@@ -203,8 +241,8 @@ function showSheets() {
     const id=++loadID;
     const status=$('sheet-status');
     const input=$('people');
-    const button=$('sheets').querySelector('.primary');
-    button.disabled=true;
+    const buttons=$('sheets').querySelectorAll('[type="submit"], .primary');
+    buttons.forEach(button=>button.disabled=true);
     people=[];
     try {
       const data=await participants(input.files[0]);
@@ -219,10 +257,13 @@ function showSheets() {
       status.textContent=e.message;
       $('people').value='';
     } finally {
-      if(id===loadID&&input.isConnected) {button.disabled=false;refresh();}
+      if(id===loadID&&input.isConnected) {
+        buttons.forEach(button=>button.disabled=false);
+        refresh();
+      }
     }
   };
-  $('sheets').onsubmit=e=>{
+  $('sheets').onsubmit=async e=>{
     e.preventDefault();
     const c=config();
     const fixed=/^[2-7]$/.test(c.id);
@@ -233,7 +274,29 @@ function showSheets() {
     }
     const list=people.length?people:c.half?[{},{}]:[{}];
     const per=c.half?2:1;
-    print(range(Math.ceil(list.length/per)).map(i=>'<div class="printed">'+sheet(c,list.slice(i*per,i*per+per))+'</div>').join(''));
+    if (e.submitter?.id==='sheet-print') {
+      print(range(Math.ceil(list.length/per)).map(i=>'<div class="printed">'+sheet(c,list.slice(i*per,i*per+per))+'</div>').join(''));
+      return;
+    }
+    const form=e.currentTarget;
+    const button=form.querySelector('.primary');
+    const status=form.querySelector('#sheet-status');
+    const roster=form.querySelector('#people');
+    if (button.disabled) return;
+    button.disabled=true;
+    roster.disabled=true;
+    status.className='hint';
+    status.textContent='Gerando PDF…';
+    try {
+      await downloadSheetsPDF(c,list,per);
+      if (status.textContent==='Gerando PDF…') status.textContent='PDF gerado.';
+    } catch(error) {
+      status.className='error';
+      status.textContent=error.message || 'Não foi possível gerar o PDF.';
+    } finally {
+      roster.disabled=false;
+      button.disabled=false;
+    }
   };
   refresh();
 }
