@@ -24,7 +24,7 @@
     <section class="panel">
       <h2>Manual completo em PDF</h2>
       <p>Consulte os modelos de prova, gabarito e lista de participantes, além das orientações de impressão, digitalização e revisão das notas.</p>
-      <div class="actions"><a class="button tutorial-download" href="tutorial-folha-certa-cebm.pdf?v=2" download>Baixar manual completo (PDF)</a></div>
+      <div class="actions"><a class="button tutorial-download" href="tutorial-folha-certa-cebm.pdf?v=3" download>Baixar manual completo (PDF)</a></div>
     </section>
     <section class="panel">
       <h2>Passo a passo</h2>
@@ -35,6 +35,29 @@
           <pre class="tutorial-model"><code># Folha Certa | alternativas=5 | folhas=1
 1,B
 2,C</code></pre>
+          <h3>Como montar o arquivo da prova</h3>
+          <ol>
+            <li>Comece diretamente com <b>1. Enunciado</b> e numere as questões em sequência. Digite a numeração no texto, mesmo no Word.</li>
+            <li>Escreva cinco alternativas, de <b>A)</b> a <b>E)</b>, uma por linha. Abaixo da última, indique a letra correta no formato <b>Resposta: B</b>. Deixe uma linha em branco antes da próxima questão.</li>
+            <li>Salve como Word <b>.docx</b> ou texto <b>.txt</b> em UTF-8. Envie o arquivo ao <a href="#formatador">Formatador de Prova</a>, preencha título, professor e turma no formulário e confira a prévia e o PDF.</li>
+          </ol>
+          <p>Modelo com duas questões e cinco alternativas:</p>
+          <pre class="tutorial-model"><code>1. Quantos minutos há em uma hora?
+A) 30 minutos
+B) 60 minutos
+C) 75 minutos
+D) 90 minutos
+E) 100 minutos
+Resposta: B
+
+2. Quantos centímetros há em um metro?
+A) 10 centímetros
+B) 50 centímetros
+C) 100 centímetros
+D) 150 centímetros
+E) 200 centímetros
+Resposta: C</code></pre>
+          <p><a href="modelo-arquivo-prova.txt" download>Baixar modelo de arquivo da prova (.txt)</a></p>
           <details>
             <summary>Prompt para ajustar o arquivo da prova</summary>
             <p>Use esta sugestão para preparar o arquivo que será enviado ao <a href="#formatador">Formatador de Prova</a>. Revise o texto devolvido e salve em Word (.docx) ou TXT em UTF-8.</p>
