@@ -275,12 +275,110 @@ async function participants(file) {
   if (!people.length || people.some(p=>!p.id||!p.name)) throw new Error('A planilha deve conter ID e nome em cada linha.');
   return people;
 }
+const rosterBankKey='folha-certa-turmas-v1';
+const cataloguedRosters=[
+  'CHOE - 2026-2027','CFO - 2025-2027',
+  ...[4,5,6,7].map(n=>'CFP - '+n+'ºPEL - 2026-2027')
+];
+
+function savedRosters() {
+  try {return new Map(JSON.parse(localStorage.getItem(rosterBankKey)||'[]'));}
+  catch {return new Map();}
+}
+
+async function readRosterWorkbook(file) {
+  const name=file.name.replace(/\.xlsx$/i,'').trim();
+  if(!cataloguedRosters.includes(name)) {
+    return {name,people:await participants(file),ignored:0};
+  }
+  await library('xlsx.js');
+  const workbook=XLSX.read(await file.arrayBuffer(),{type:'array',sheets:0});
+  const sheet=workbook.Sheets[workbook.SheetNames[0]];
+  const occupiedRows=new Set();
+  for(const cell of Object.keys(sheet)) {
+    const match=cell.match(/^[ABC]([1-9]\d*)$/);
+    if(match&&sheet[cell].v!==undefined&&sheet[cell].v!=='') occupiedRows.add(Number(match[1]));
+  }
+  const rows=[...occupiedRows].sort((a,b)=>a-b).map(row=>
+    ['A','B','C'].map(col=>String(sheet[col+row]?.w??sheet[col+row]?.v??'').trim())
+  );
+  const header=rows.findIndex(row=>row.slice(0,3).join('|').toLowerCase()==='id|nome|sobrenome');
+  if(header<0) throw new Error('Cabeçalho ID, Nome e Sobrenome não encontrado na primeira aba.');
+  const entries=rows.slice(header+1);
+  const people=entries.filter(([id,first,last])=>/^\d{7}-\d-\d{2}$/.test(id)&&(first||last))
+    .map(([id,first,last])=>({id,name:[first,last].filter(Boolean).join(' ')}));
+  if(!people.length) throw new Error('Nenhuma matrícula válida encontrada na primeira aba.');
+  return {name,people,ignored:entries.length-people.length};
+}
+
+function rosterBankFields() {
+  return '<div class="stack"><label>Turma cadastrada<select data-roster-bank></select></label>'+
+    '<label>Cadastrar turmas neste navegador <small>(Excel .xlsx)</small><input data-roster-files type="file" accept=".xlsx" multiple></label>'+
+    '<p class="hint" data-roster-status role="status">Selecione as planilhas uma vez neste navegador para reutilizá-las nas duas telas.</p></div>';
+}
+
+function connectRosterBank(form,onChange) {
+  const select=form.querySelector('[data-roster-bank]');
+  const input=form.querySelector('[data-roster-files]');
+  const status=form.querySelector('[data-roster-status]');
+  function draw(selected) {
+    const bank=savedRosters();
+    const names=new Set([...cataloguedRosters,...bank.keys()]);
+    select.replaceChildren(new Option('Selecionar turma ou usar arquivo avulso',''));
+    for(const name of names) {
+      const saved=bank.get(name);
+      const option=new Option(name+(saved?' · '+saved.length+' participantes':' · aguardando cadastro'),name);
+      option.disabled=!saved;
+      select.add(option);
+    }
+    select.value=selected||'';
+  }
+  draw('');
+  select.onchange=onChange;
+  input.onchange=async ()=>{
+    const files=[...input.files];
+    if(!files.length) return;
+    input.disabled=true;
+    status.textContent='Lendo planilhas…';
+    const messages=[];
+    const imported=[];
+    try {
+      for(const file of files) {
+        try {
+          if(!/\.xlsx$/i.test(file.name)) throw new Error('Use um arquivo .xlsx.');
+          imported.push(await readRosterWorkbook(file));
+        } catch(error) {
+          messages.push(file.name+': '+error.message);
+        }
+      }
+      if(imported.length) {
+        const bank=savedRosters();
+        for(const {name,people} of imported) bank.set(name,people);
+        localStorage.setItem(rosterBankKey,JSON.stringify([...bank]));
+        const selected=imported.length===1?imported[0].name:select.value;
+        draw(selected);
+        if(selected&&form.isConnected) onChange();
+        const omitted=imported.reduce((sum,entry)=>sum+entry.ignored,0);
+        messages.unshift(imported.length+' turma(s) cadastrada(s) neste navegador.'+
+          (omitted?' '+omitted+' linha(s) sem matrícula válida ignorada(s).':''));
+      }
+    } catch {
+      messages.push('O navegador não conseguiu salvar as turmas. Use a importação avulsa.');
+    } finally {
+      status.textContent=messages.join(' ');
+      input.value='';
+      input.disabled=false;
+    }
+  };
+  return select;
+}
+
 function showSheets() {
   $('view').innerHTML = '<div class="layout"><form class="panel" id="sheets"><h2>Dados da avaliação</h2><div class="fields">'+
     ['Título da prova','Instituição','Turma ou disciplina','Data ou observação'].map((l,i)=>'<label class="'+(!i?'full':'')+'">'+l+'<input id="label'+i+'" maxlength="'+100+'" '+(!i?'required placeholder="Ex.: Avaliação de Ciências"':'placeholder="Opcional"')+'></label>').join('')+
     dimensions()+'<label class="check full"><input type="checkbox" id="half"> Duas folhas por página</label></div>'+
     '<div class="section stack"><h2>Participantes</h2><label>Identificação<select id="identification">'+range(6).map(i=>'<option '+(i===3?'selected':'')+' value="'+(i+2)+'">Numérico, '+(i+2)+' dígitos</option>').join('')+'<option value="text">Alfanumérico ou numérico longo</option><option value="none">Somente nome</option></select></label>'+
-    '<label>Importar participantes <small>(opcional)</small><input type="file" id="people" accept=".csv,.xlsx"></label>'+
+    rosterBankFields()+'<label>Importar participantes <small>(arquivo avulso)</small><input type="file" id="people" accept=".csv,.xlsx"></label>'+
     '<div class="hint">Colunas: ID, nome e sobrenome. IDs numéricos curtos recebem zeros à esquerda.</div><label>Substituir o brasão do CEBM <small>(opcional)</small><input type="file" id="logo" accept="image/png,image/jpeg,image/webp"></label><div class="row"><button type="button" id="sample">Exemplo CSV</button><button type="button" id="sample-xlsx">Exemplo Excel</button></div></div>'+
     '<div class="actions"><button class="primary">Baixar PDF</button><button type="submit" id="sheet-print">Imprimir</button></div><p id="sheet-status" role="status"></p></form>'+
     '<section class="panel"><div class="preview-head"><h2>Prévia da folha</h2><span class="meta" id="paper-meta"></span></div><div class="preview-box"><div class="preview-page" id="paper"></div></div></section></div>';
@@ -319,7 +417,15 @@ function showSheets() {
   };
   library('qrcode.js').then(()=>{if ($('paper')) refresh();}).catch(()=>{});
   $('sheets').oninput=refresh;
-  $('people').onchange=async ()=>{
+  const rosterSelect=connectRosterBank($('sheets'),()=>{
+    $('people').value='';
+    loadParticipants(true);
+  });
+  $('people').onchange=()=>{
+    rosterSelect.value='';
+    loadParticipants(false);
+  };
+  async function loadParticipants(fromBank) {
     const id=++loadID;
     const status=$('sheet-status');
     const input=$('people');
@@ -327,10 +433,11 @@ function showSheets() {
     buttons.forEach(button=>button.disabled=true);
     people=[];
     try {
-      const data=await participants(input.files[0]);
+      const data=fromBank?savedRosters().get(rosterSelect.value)||[]:await participants(input.files[0]);
       if(data.length) await library('qrcode.js');
       if (id!==loadID||!input.isConnected) return;
       people=data;
+      if(fromBank&&data.some(person=>!/^[0-9]{1,7}$/.test(person.id))) $('identification').value='text';
       status.className='hint';
       status.textContent=people.length?people.length+' participante(s) carregado(s).':'';
     } catch(e) {
@@ -344,7 +451,7 @@ function showSheets() {
         refresh();
       }
     }
-  };
+  }
   $('sheets').onsubmit=async e=>{
     e.preventDefault();
     const c=config();
@@ -651,7 +758,7 @@ function showGrader() {
   $('view').innerHTML='<div class="layout"><form class="panel stack" id="grade-form"><h2>Arquivos da correção</h2>'+
     '<label>Cartões digitalizados<input id="scans" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" multiple required></label>'+
     '<label>Gabarito<input id="key-file" type="file" accept=".txt,.docx" required></label>'+
-    '<label>Participantes em ordem de digitalização <small>(opcional)</small><input id="roster" type="file" accept=".xlsx,.csv"></label>'+
+    rosterBankFields()+'<label>Participantes em ordem de digitalização <small>(opcional)</small><input id="roster" type="file" accept=".xlsx,.csv"></label>'+
     '<div class="fields"><label>Alternativas<select id="grade-a"><option>3</option><option>4</option><option selected>5</option></select></label>'+
     '<label>Folhas por página<select id="grade-half"><option>1</option><option>2</option></select></label></div>'+
     '<p class="hint">Digitalize com as quatro marcas visíveis. Em páginas com dois cartões, você pode digitalizar a página inteira ou cortar e digitalizar cada cartão na horizontal.</p>'+
@@ -662,6 +769,8 @@ function showGrader() {
     '<div class="actions"><button id="grade-start" class="primary">Corrigir arquivos</button></div><p id="grade-status" role="status"></p></form>'+
     '<section class="panel"><h2>Resultados da correção</h2><div id="grade-results"><p class="hint">Adicione os cartões e o gabarito para começar.</p></div></section></div>';
   const form=$('grade-form');
+  const rosterSelect=connectRosterBank(form,()=>{$('roster').value='';});
+  $('roster').onchange=()=>{rosterSelect.value='';};
   const status=$('grade-status');
   const result=$('grade-results');
   const button=$('grade-start');
@@ -669,6 +778,7 @@ function showGrader() {
     e.preventDefault();
     const files=[...$('scans').files];
     const keyFile=$('key-file').files[0],roster=$('roster').files[0];
+    const savedPeople=savedRosters().get(rosterSelect.value);
     const a=Number($('grade-a').value),half=$('grade-half').value==='2';
     button.disabled=true;
     status.className='hint';
@@ -679,7 +789,7 @@ function showGrader() {
       const key=parsed.key;
       const c={a:parsed.a??a,half:parsed.half??half,n:key.length};
       if((c.half&&c.n>30)||key.some(v=>!letters.slice(0,c.a).includes(v))) throw new Error('Confira o número de alternativas e o formato de página no gabarito.');
-      const people=await participants(roster);
+      const people=savedPeople||await participants(roster);
       await library('jsqr.js');
       const results=[],errors=[];
       let index=0;
