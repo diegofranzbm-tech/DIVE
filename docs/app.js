@@ -137,18 +137,33 @@ function framedSheet(c,p) {
   labels.forEach((label,i)=>out.push(svgText(17.5,40+i*5.1,label,i?3.5:4.4,
     (i?'':'font-weight="700" ')+(label.length>(i?48:35)?'textLength="105" lengthAdjust="spacingAndGlyphs"':''))));
   const instructions=[
-    'Use caneta preta ou azul-escura.',
-    'Pinte cada bolha por inteiro.',
-    'Marque uma alternativa por questão.',
-    'Se alterar uma resposta, apague a marca anterior.',
-    'Mantenha a folha lisa e sem dobras.'
+    ['Use caneta preta ou azul-escura.'],
+    ['Pinte cada bolha por inteiro.'],
+    ['Marque uma alternativa por questão.'],
+    ['Mantenha a folha lisa e sem dobras.'],
+    ['Inicie a prova somente quando autorizado.'],
+    ['Não é permitido qualquer tipo de consulta a materiais de',
+      'estudo ou a outros alunos.'],
+    ['Os alunos deverão manter seus aparelhos eletrônicos (celulares,',
+      'smartphones, tablets e similares) desligados durante a prova.'],
+    ['Para cada questão objetiva, há apenas uma resposta correta,',
+      'que deverá ser marcada com caneta azul ou preta, sem rasuras',
+      'no GABARITO da prova.']
   ];
-  out.push(svgText(17.5,63,'Instruções',3.1,'font-weight="700"'));
-  instructions.forEach((line,i)=>out.push(svgText(17.5,68.4+i*4.5,(i+1)+'. '+line,3.05)));
-  out.push(svgText(17.5,94.5,'Preenchimento correto:',3.05));
-  out.push('<circle cx="58.5" cy="93.5" r="2.15"/>');
-  out.push(svgText(63.5,94.5,'Incorretos:',3.05));
-  out.push('<g fill="none" stroke="#000" stroke-width=".4"><circle cx="85" cy="93.5" r="2.15"/><path d="m83.4 91.9 3.2 3.2m0-3.2-3.2 3.2"/><circle cx="92" cy="93.5" r="2.15"/><path d="m90.6 93.5 1 1 1.8-2.2"/></g>');
+  out.push(svgText(17.5,59,'Instruções',3.1,'font-weight="700"'));
+  let instructionY=63;
+  instructions.forEach((lines,i)=>{
+    out.push(svgText(17.5,instructionY,(i+1)+'.',2.65));
+    lines.forEach(line=>{
+      const markup=esc(line).replace('GABARITO','<tspan font-weight="700">GABARITO</tspan>');
+      out.push('<text x="21" y="'+instructionY+'" font-size="2.65">'+markup+'</text>');
+      instructionY+=2.85;
+    });
+  });
+  out.push(svgText(17.5,98,'Preenchimento correto:',3.05));
+  out.push('<circle cx="58.5" cy="97" r="1.7"/>');
+  out.push(svgText(63.5,98,'Incorretos:',3.05));
+  out.push('<g transform="translate(0 3.5)" fill="none" stroke="#000" stroke-width=".4"><circle cx="85" cy="93.5" r="1.7"/><path d="m83.8 92.3 2.4 2.4m0-2.4-2.4 2.4"/><circle cx="92" cy="93.5" r="1.7"/><path d="m90.9 93.5.7.7 1.4-1.6"/></g>');
   if(c.id!=='none') {
     field(126.5,19.3,66.5,8.8,'ID acadêmico',p.id?idValue(p.id,c.id):'','end');
     out.push(border(126.5,31.5,66.5,65.5,.9));
