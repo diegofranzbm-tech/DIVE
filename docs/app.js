@@ -646,10 +646,6 @@ async function* pages(file) {
   }
 }
 
-function csvCell(value) {
-  const text=String(value??'');
-  return '"'+(/^[=+@\-\t\r]/.test(text)?"'"+text:text).replaceAll('"','""')+'"';
-}
 function showGrader() {
   $('view').innerHTML='<div class="layout"><form class="panel stack" id="grade-form"><h2>Arquivos da correção</h2>'+
     '<label>Cartões digitalizados<input id="scans" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" multiple required></label>'+
@@ -658,6 +654,10 @@ function showGrader() {
     '<div class="fields"><label>Alternativas<select id="grade-a"><option>3</option><option>4</option><option selected>5</option></select></label>'+
     '<label>Folhas por página<select id="grade-half"><option>1</option><option>2</option></select></label></div>'+
     '<p class="hint">Digitalize com as quatro marcas visíveis. Em páginas com dois cartões, você pode digitalizar a página inteira ou cortar e digitalizar cada cartão na horizontal.</p>'+
+    '<details><summary>Identificação da avaliação nos relatórios</summary><div class="stack">'+
+    '<label>Instituição<input id="grade-school" value="Centro de Ensino Bombeiro Militar" maxlength="100"></label>'+
+    '<label>Turma ou curso<input id="grade-course" maxlength="100"></label>'+
+    '<label>Prova ou disciplina<input id="grade-exam" maxlength="100"></label></div></details>'+
     '<div class="actions"><button id="grade-start" class="primary">Corrigir arquivos</button></div><p id="grade-status" role="status"></p></form>'+
     '<section class="panel"><h2>Resultados da correção</h2><div id="grade-results"><p class="hint">Adicione os cartões e o gabarito para começar.</p></div></section></div>';
   const form=$('grade-form');
@@ -698,7 +698,8 @@ function showGrader() {
               const numericMatches=id&&/^\d+$/.test(id)?people.filter(p=>/^\d+$/.test(p.id)&&p.id.padStart(id.length,'0')===id):[];
               const person=id?(exact||(numericMatches.length===1?numericMatches[0]:{id})):people[position];
               if(c.half&&j===1&&people.length&&index>people.length&&!answers.some(Boolean)) return;
-              results.push({label:label+(c.half?' · cartão '+(j+1):''),person,answers});
+              const scan=reportScan(canvas,c.half&&detected.length===2,j);
+              results.push({label:label+(c.half?' · cartão '+(j+1):''),number:position+1,person,answers,scan});
             });
           }
         } catch(err) {errors.push(file.name+': '+err.message);}
@@ -720,15 +721,16 @@ function renderResults(target,results,key,a,errors) {
     const active=results.filter(item=>!item.excluded);
     const average=active.length?active.reduce((sum,item)=>sum+score(item),0)/active.length:0;
     target.querySelector('[data-average]').textContent=active.length+' cartão(ões) no relatório · média '+average.toLocaleString('pt-BR',{maximumFractionDigits:2})+'/'+key.length;
-    target.querySelector('[data-export]').disabled=!active.length;
-    target.querySelector('[data-report]').disabled=!active.length;
+    exportButtons.forEach(button=>button.disabled=!active.length||exporting);
   }
   target.innerHTML=errors.map(message=>'<p class="error">'+esc(message)+'</p>').join('')+
     (results.length?'<p class="meta" data-average></p><div class="stack">'+results.map((row,i)=>'<details><summary data-summary="'+i+'"></summary><p class="hint">'+esc(row.label)+'</p><label class="check"><input type="checkbox" data-exclude="'+i+'"> Excluir do relatório</label>'+
       '<div class="fields scroll">'+row.answers.map((answer,j)=>'<label>Questão '+(j+1)+' · gabarito '+key[j]+'<select data-row="'+i+'" data-answer="'+j+'">'+
       ['', '?',...letters.slice(0,a)].map(v=>'<option value="'+v+'" '+(v===answer?'selected':'')+'>'+(v==='?'?'Revisar':v||'Em branco')+'</option>').join('')+'</select></label>').join('')+'</div></details>').join('')+
-      '</div><div class="actions"><button data-export class="primary">Baixar resultados CSV</button><button data-report>Imprimir relatório</button></div>':'<p>Nenhum cartão pôde ser corrigido.</p>');
+      '</div><div class="actions"><button type="button" data-grade-export="xlsx" class="primary">Baixar Excel</button><button type="button" data-grade-export="list">Baixar lista PDF</button><button type="button" data-grade-export="report">Baixar relatório PDF</button></div><p class="hint" data-export-status role="status"></p>':'<p>Nenhum cartão pôde ser corrigido.</p>');
   if(!results.length) return;
+  const exportButtons=[...target.querySelectorAll('[data-grade-export]')];
+  let exporting=false;
   results.forEach((_,i)=>update(i));
   target.onchange=e=>{
     if(e.target.dataset.exclude!==undefined){
@@ -742,18 +744,25 @@ function renderResults(target,results,key,a,errors) {
       update(i);
     }
   };
-  target.querySelector('[data-export]').onclick=()=>{
-    const rows=[['Arquivo','ID','Nome','Acertos','Total','Revisar',...key.map((_,i)=>'Q'+(i+1))],
-      ...results.filter(row=>!row.excluded).map(row=>[row.label,row.person?.id,row.person?.name,score(row),key.length,flagged(row),...row.answers])];
-    save('resultados.csv','\uFEFF'+rows.map(row=>row.map(csvCell).join(';')).join('\r\n'),'text/csv;charset=utf-8');
-  };
-  target.querySelector('[data-report]').onclick=()=>{
-    const active=results.filter(row=>!row.excluded);
-    print('<div class="print-exam"><h1>Relatório de correção</h1><p>'+esc(target.querySelector('[data-average]').textContent)+'</p>'+
-      active.map((row,i)=>'<div class="question"><strong>'+esc(row.person?.name||'Cartão '+(i+1))+(row.person?.id?' · ID '+esc(row.person.id):'')+'</strong><p>'+
-      esc(row.label)+' · '+score(row)+'/'+key.length+' · '+flagged(row)+' para revisar</p><p>'+
-      row.answers.map((v,j)=>(j+1)+': '+(v||'–')+(v===key[j]?' ✓':'')).join(' · ')+'</p></div>').join('')+'</div>');
-  };
+  exportButtons.forEach(button=>button.onclick=async ()=>{
+    const rows=results.filter(row=>!row.excluded).map(row=>({...row,answers:[...row.answers],points:score(row)}));
+    const labels=['grade-school','grade-course','grade-exam'].map(id=>$(id).value.trim());
+    const status=target.querySelector('[data-export-status]');
+    exporting=true;
+    exportButtons.forEach(item=>item.disabled=true);
+    status.className='hint';
+    status.textContent='Preparando arquivo…';
+    try {
+      await exportGradeResult(button.dataset.gradeExport,rows,key,labels,a);
+      status.textContent='Arquivo gerado.';
+    } catch(error) {
+      status.className='error';
+      status.textContent=error.message;
+    } finally {
+      exporting=false;
+      if(status.isConnected) update(0);
+    }
+  });
 }
 
 function route(){
