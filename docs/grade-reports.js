@@ -64,7 +64,8 @@ async function exportGradeResult(format,rows,key,labels,a) {
   }
   if(format==='list') {
     const ordered=[...rows].sort((left,right)=>(left.person?.name||'').localeCompare(right.person?.name||'','pt-BR')||left.number-right.number);
-    const mean=rows.reduce((sum,row)=>sum+row.points,0)/rows.length;
+    const earned=rows.reduce((sum,row)=>sum+row.points,0);
+    const mean=earned/rows.length;
     const deviation=Math.sqrt(rows.reduce((sum,row)=>sum+(row.points-mean)**2,0)/rows.length);
     const display=n=>n.toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:2});
     const summary=n=>n.toLocaleString('pt-BR',{maximumFractionDigits:2})+' ('+display(percent(n))+'%)';
@@ -95,20 +96,46 @@ async function exportGradeResult(format,rows,key,labels,a) {
       tableRow([row.person?.id||'',name,row.points,percent(row.points).toFixed(1).replace('.',',')+'%'],y);
       y+=6;
     }
-    if(y+117>273) {
+    const distribution=rows.map(row=>row.points).sort((a,b)=>a-b);
+    y+=7;
+    if(y+123>273) {
       doc.addPage();
       header(true);
       y=62;
     }
-    text('Distribuição das notas',105,y+10,{size:11,bold:true,align:'center'});
-    const left=36,top=y+17,width=138,height=58;
+    doc.setFillColor(237,245,241);
+    doc.setDrawColor(174,196,185);
+    doc.roundedRect(17,y,176,38,2,2,'FD');
+    text('Resumo das notas obtidas',22,y+7,{size:12,bold:true});
+    const stats=[
+      ['Participantes avaliados',rows.length],
+      ['Média da turma',summary(mean)],
+      ['Pontos possíveis por prova',key.length],
+      ['Maior pontuação',summary(distribution.at(-1))],
+      ['Pontos obtidos pela turma',earned+' / '+(rows.length*key.length)],
+      ['Menor pontuação',summary(distribution[0])],
+      ['Aproveitamento da turma',display(percent(mean))+'%'],
+      ['Desvio padrão',summary(deviation)]
+    ];
+    stats.forEach(([label,value],i)=>{
+      const x=i%2?110:22;
+      const rowY=y+14+Math.floor(i/2)*6;
+      text(label,x,rowY,{size:8,bold:true});
+      text(value,x+77,rowY,{size:8,align:'right'});
+    });
+
+    text('Distribuição das notas',105,y+48,{size:11,bold:true,align:'center'});
+    const left=36,top=y+55,width=138,height=58;
+    for(let i=0;i<=4;i++) {
+      const tickY=top+height*i/4;
+      doc.setDrawColor(220);
+      doc.line(left,tickY,left+width,tickY);
+      text(key.length*(1-i/4),left-3,tickY+1,{size:8,align:'right'});
+    }
     doc.setDrawColor(120);
     doc.rect(left,top,width,height);
-    text(key.length,left-3,top+2,{size:8,align:'right'});
-    text('0',left-3,top+height,{size:8,align:'right'});
     const band=width/rows.length;
     doc.setFillColor(107,168,138);
-    const distribution=rows.map(row=>row.points).sort((a,b)=>a-b);
     distribution.forEach((points,i)=>{
       const bar=height*points/key.length;
       if(bar) doc.rect(left+i*band,top+height-bar,band*.86,bar,'F');
@@ -118,13 +145,7 @@ async function exportGradeResult(format,rows,key,labels,a) {
     const meanY=top+height*(1-mean/key.length);
     doc.line(left,meanY,left+width,meanY);
     doc.setLineDashPattern([],0);
-    text('Participantes',105,top+height+6,{size:8,align:'center'});
-    const stats=[['Total de pontos',key.length],['Média',summary(mean)],['Desvio padrão',summary(deviation)],
-      ['Maior pontuação',summary(distribution.at(-1))],['Menor pontuação',summary(distribution[0])]];
-    stats.forEach(([label,value],i)=>{
-      text(label,57,top+height+13+i*5,{size:8,bold:true});
-      text(value,150,top+height+13+i*5,{size:8,align:'right'});
-    });
+    text('Participantes, da menor à maior nota',105,top+height+6,{size:8,align:'center'});
     for(let i=1;i<=doc.getNumberOfPages();i++) {
       doc.setPage(i);
       text(date,17,282,{size:8});
