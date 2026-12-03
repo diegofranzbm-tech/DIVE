@@ -331,11 +331,18 @@ function formattedExamKey(questions) {
   return questions.map(q=>q.number+'. '+q.answer).join('\n')+'\n';
 }
 
+function examFileLabel(value) {
+  const cleaned=value.replace(/[<>:"/\\|?*\p{Cc}]/gu,' ').replace(/\s+/g,' ').replace(/^[. ]+|[. ]+$/g,'');
+  const bytes=new TextEncoder().encode(cleaned);
+  return new TextDecoder().decode(bytes.subarray(0,100))
+    .replace(/\uFFFD$/,'').replace(/[. ]+$/g,'');
+}
+
 async function exportExamZIP(pdf,questions,name) {
   const zip=new JSZip();
-  zip.file('prova.pdf',pdf);
-  zip.file('gabarito.txt',formattedExamKey(questions));
-  save(name+'.zip',await zip.generateAsync({type:'blob',compression:'DEFLATE'}),'application/zip');
+  zip.file('Prova - '+name+'.pdf',pdf);
+  zip.file('Gabarito - '+name+'.txt',formattedExamKey(questions));
+  save('Prova - '+name+'.zip',await zip.generateAsync({type:'blob',compression:'DEFLATE'}),'application/zip');
 }
 
 function showWordFormatter() {
@@ -413,14 +420,15 @@ function showWordFormatter() {
       if(!form.isConnected) return;
       const nextVersion=version+1;
       const suffix=shuffled?' - versão '+nextVersion:'';
-      const name=(isText?file.name.replace(/\.txt$/i,''):'prova')+suffix;
+      const name=[examFileLabel(labels[0])||'Avaliação',examFileLabel(labels[2])].filter(Boolean).join(' - ')+suffix;
+      const pdfName='Prova - '+name+'.pdf';
       if(hasKey) {
         await library('vendor/exam/jszip.js');
         if(!form.isConnected) return;
         await exportExamZIP(pdf,questions,name);
-        pdfButton.onclick=()=>save(name+'.pdf',pdf,'application/pdf');
+        pdfButton.onclick=()=>save(pdfName,pdf,'application/pdf');
         pdfButton.hidden=false;
-      } else save(name+'.pdf',pdf,'application/pdf');
+      } else save(pdfName,pdf,'application/pdf');
       if(shuffled) {
         version=nextVersion;
         orders.set(mode,arranged.signature);
