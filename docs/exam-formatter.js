@@ -222,6 +222,7 @@ async function paginateExam(host,questions,labels) {
   nextColumn();
   for(const q of questions) {
     const heading=document.createElement('h3');
+    heading.className='exam-question-heading';
     heading.textContent='Questão '+q.number;
     const blocks=q.blocks.map(block=>block.options?examOptions(block):block.cloneNode(true));
     blocks.unshift(heading);

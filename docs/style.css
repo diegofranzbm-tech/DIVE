@@ -15,6 +15,7 @@
 .exam-pdf-columns>div{min-height:0;min-width:0;overflow:hidden;overflow-wrap:anywhere}
 .exam-pdf-page footer{flex:none;border-top:1px solid #83938e;margin-top:10px;padding:6px 0 0;text-align:right;font-size:12px}
 .exam-pdf-page h3{font-size:16px;margin:8px 0 6px;color:#125146}
+.exam-question-heading{padding-inline:8px;border-left:3px solid #125146;background:#e8f2ee;font-weight:700}
 .exam-pdf-page p{margin:0 0 6px}
 .exam-pdf-page img{max-width:100%;max-height:360px;height:auto;object-fit:contain}
 .exam-pdf-page table{width:100%;margin:6px 0 10px;table-layout:fixed}
