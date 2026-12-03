@@ -6,8 +6,11 @@
 
 .exam-preview{overflow:auto;background:#e9efec;border-radius:10px;padding:12px;max-height:74vh}
 .exam-pdf-page{box-sizing:border-box;display:flex;flex-direction:column;width:794px;height:1123px;padding:44px 46px 34px;margin:0 auto 12px;color:#121b1b;background:#fff;font:14px/1.34 Arial,sans-serif}
-.exam-pdf-page header{display:block;flex:none;background:white;padding:0 0 11px;margin-bottom:14px;border:0;border-bottom:2px solid #125146;text-align:left;font-size:14px}
-.exam-pdf-page header div:first-child{font-size:23px;font-weight:bold}
+.exam-pdf-page header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;flex:none;background:white;padding:0 0 11px;margin-bottom:14px;border:0;border-bottom:2px solid #125146;text-align:left;font-size:14px}
+.exam-pdf-details{flex:1;min-width:0;overflow-wrap:anywhere}
+.exam-pdf-details div:first-child{font-size:23px;font-weight:bold}
+.exam-pdf-name{flex:0 0 100%;display:flex;align-items:baseline;gap:7px}
+.exam-pdf-name::after{content:"";flex:1;border-bottom:1px solid #83938e}
 .exam-pdf-columns{display:grid;grid-template-columns:1fr 1fr;gap:32px;flex:1;min-height:0}
 .exam-pdf-columns>div{min-height:0;min-width:0;overflow:hidden;overflow-wrap:anywhere}
 .exam-pdf-page footer{flex:none;border-top:1px solid #83938e;margin-top:10px;padding:6px 0 0;text-align:right;font-size:12px}

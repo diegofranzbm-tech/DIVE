@@ -183,6 +183,12 @@ function examOptions(group) {
 }
 
 async function paginateExam(host,questions,labels) {
+  const logo=new Image();
+  logo.src=defaultLogo;
+  logo.alt='Brasão do CEBM';
+  logo.width=48;
+  logo.height=49;
+  await logo.decode();
   host.replaceChildren();
   const pages=[];
   let page,column,position;
@@ -191,11 +197,17 @@ async function paginateExam(host,questions,labels) {
       page=document.createElement('article');
       page.className='exam-pdf-page';
       const header=document.createElement('header');
+      const details=document.createElement('div');
+      details.className='exam-pdf-details';
       for(const label of labels.filter(Boolean)) {
         const line=document.createElement('div');
         line.textContent=label;
-        header.append(line);
+        details.append(line);
       }
+      const name=document.createElement('div');
+      name.className='exam-pdf-name';
+      name.textContent='Nome:';
+      header.append(logo.cloneNode(),details,name);
       const columns=document.createElement('div');
       columns.className='exam-pdf-columns';
       columns.append(document.createElement('div'),document.createElement('div'));
