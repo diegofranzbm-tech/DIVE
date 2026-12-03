@@ -71,10 +71,10 @@ async function exportGradeResult(format,rows,key,labels,a) {
     const summary=n=>n.toLocaleString('pt-BR',{maximumFractionDigits:2})+' ('+display(percent(n))+'%)';
     const bounds=[17,48,141,160,193];
     function tableRow(values,y,heading=false) {
-      doc.setFillColor(heading?225:255);
       doc.setDrawColor(185);
       values.forEach((value,i)=>{
         const x=bounds[i], width=bounds[i+1]-x;
+        doc.setFillColor(heading?225:255);
         doc.rect(x,y,width,6,'FD');
         text(value,i<2?x+2:x+width/2,y+4,{size:8,bold:heading,align:i<2?'left':'center',fitWidth:width-4});
       });
