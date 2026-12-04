@@ -11,7 +11,6 @@ const views = {
   folhas:['Folhas de respostas','Configure o cartão-resposta, veja a prévia e baixe o PDF em A4.'],
   gabarito:['Gerador de gabarito','Selecione a resposta correta de cada questão e baixe o gabarito.'],
   formatador:['Formatador de prova','Envie um TXT ou Word para baixar a prova em PDF e o gabarito correspondente no mesmo ZIP.'],
-  prova:['Gerador de prova','Monte uma avaliação selecionando questões do seu banco local.'],
   corretor:['Corretor em lote','Corrija cartões do Folha certa - CEBM a partir de um PDF ou de imagens digitalizadas.']
 };
 const scripts = new Map();
@@ -531,89 +530,6 @@ async function readDoc(file) {
   return (await mammoth.extractRawText({arrayBuffer:await file.arrayBuffer()})).value;
 }
 
-function parseExam(source) {
-  return source.trim().split(/\n?^\s*\d+[.)]\s+/m).map(block=>block.trim()).filter(Boolean).map(block=>{
-    const lines=block.split(/\r?\n/);
-    let answer='';
-    const text=lines.filter(line=>{
-      const match=line.match(/^\s*(?:resposta|gabarito)\s*:\s*([A-E])\s*$/i);
-      if(match) answer=match[1].toUpperCase();
-      return !match;
-    }).join('\n');
-    return {text,answer};
-  }).filter(q=>q.text.trim());
-}
-function examHTML(title,items) {
-  return '<h1>'+esc(title||'Avaliação')+'</h1><p>Nome: _________________________________________ &nbsp; Data: ______________</p>'+
-    items.map((q,i)=>'<div class="question"><strong>Questão '+(i+1)+'</strong><p>'+esc(q.text)+'</p></div>').join('');
-}
-function examActions(items,title) {
-  $('exam-print').disabled=!items.length;
-  const highest=Math.max(2,...items.map(q=>letters.indexOf(q.answer)),...items.flatMap(q=>[...q.text.matchAll(/^\s*([A-E])[.)]/gim)].map(m=>letters.indexOf(m[1].toUpperCase()))));
-  $('exam-key').disabled=!items.length||items.length>100||items.some(q=>!q.answer);
-  $('exam-output').innerHTML=items.length?examHTML(title,items):'<p class="hint">A prévia aparece aqui quando houver questões.</p>';
-  $('exam-print').onclick=()=>print('<div class="print-exam">'+examHTML(title,items)+'</div>');
-  $('exam-key').onclick=()=>save('gabarito.txt',keyText(items.map(q=>q.answer),highest+1,false));
-}
-function examLayout(form) {
-  $('view').innerHTML='<div class="layout"><section class="panel stack"><label>Título da prova<input id="exam-title" value="Avaliação"></label>'+form+
-    '<div class="actions"><button class="primary" id="exam-print">Imprimir ou salvar PDF</button><button id="exam-key">Baixar gabarito TXT</button></div><p id="exam-status" role="status"></p></section>'+
-    '<section class="panel"><h2>Prévia da prova</h2><div id="exam-output" class="scroll"></div></section></div>';
-}
-function showBuilder() {
-  examLayout('<h2>Banco de questões</h2><label>Adicionar questões<textarea id="bank-input" rows="6" placeholder="1. Enunciado&#10;A) Alternativa&#10;B) Alternativa&#10;C) Alternativa&#10;Resposta: A"></textarea></label>'+
-    '<div class="row"><button id="bank-add">Adicionar ao banco</button><label>Importar DOCX ou TXT<input type="file" id="bank-file" accept=".docx,.txt"></label></div><div id="bank-list" class="scroll"></div>');
-  let bank;
-  try {bank=JSON.parse(localStorage.getItem('folha-certa-bank'))||[];} catch {bank=[];}
-  const selected=new Set();
-  const status=$('exam-status');
-  const list=$('bank-list');
-  function refresh() {
-    list.innerHTML=bank.length?bank.map((q,i)=>'<div class="question row"><label class="check"><input type="checkbox" data-select="'+i+'" '+(selected.has(i)?'checked':'')+'> '+esc(q.text.split('\n')[0])+'</label><button data-remove="'+i+'" aria-label="Excluir questão '+(i+1)+'">Excluir</button></div>').join(''):'<p class="hint">Adicione questões para montar sua prova.</p>';
-    examActions(bank.filter((_,i)=>selected.has(i)),$('exam-title').value);
-  }
-  function persist() {
-    try {localStorage.setItem('folha-certa-bank',JSON.stringify(bank));}
-    catch {status.textContent='O navegador não conseguiu salvar o banco de questões.';}
-  }
-  function add(source) {
-    const items=parseExam(source);
-    status.textContent='';
-    if(!items.length) {status.textContent='Insira pelo menos uma questão.';return;}
-    const start=bank.length;
-    bank.push(...items);
-    items.forEach((_,i)=>selected.add(start+i));
-    persist();
-    refresh();
-  }
-  $('bank-add').onclick=()=>{const area=$('bank-input');add(area.value);area.value='';};
-  $('bank-file').onchange=async e=>{
-    const file=e.target;
-    if(!file.files[0]) return;
-    file.disabled=true;
-    try {const source=await readDoc(file.files[0]);if(file.isConnected) add(source);}
-    catch(err){status.textContent=err.message;}
-    finally {file.disabled=false;file.value='';}
-  };
-  list.onchange=e=>{
-    const i=Number(e.target.dataset.select);
-    if(e.target.checked) selected.add(i); else selected.delete(i);
-    examActions(bank.filter((_,j)=>selected.has(j)),$('exam-title').value);
-  };
-  list.onclick=e=>{
-    if(e.target.dataset.remove===undefined) return;
-    const i=Number(e.target.dataset.remove);
-    const rest=[...selected].filter(j=>j!==i).map(j=>j>i?j-1:j);
-    selected.clear();
-    rest.forEach(j=>selected.add(j));
-    bank.splice(i,1);
-    persist();
-    refresh();
-  };
-  $('exam-title').oninput=()=>examActions(bank.filter((_,i)=>selected.has(i)),$('exam-title').value);
-  refresh();
-}
-
 function parseKey(source) {
   const meta=source.match(/^# Folha Certa \| alternativas=([3-5]) \| folhas=([12])/m);
   const text=source.split(/\r?\n/).filter(l=>!l.trim().startsWith('#')).join('\n').trim().toUpperCase();
@@ -891,7 +807,7 @@ function route(){
     if(a.hash==='#'+page) a.setAttribute('aria-current','page');
     else a.removeAttribute('aria-current');
   });
-  ({folhas:showSheets,gabarito:showKey,formatador:showWordFormatter,prova:showBuilder,corretor:showGrader,tutorial:showTutorial})[page]();
+  ({folhas:showSheets,gabarito:showKey,formatador:showWordFormatter,corretor:showGrader,tutorial:showTutorial})[page]();
 }
 addEventListener('hashchange',route);
 route();
