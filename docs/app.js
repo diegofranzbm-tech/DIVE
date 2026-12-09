@@ -710,6 +710,25 @@ function participantForID(people,id) {
   return numeric.length===1?numeric[0]:{id};
 }
 
+async function checkGraderVersion() {
+  const current=document.querySelector('script[src^="app.js"]')?.getAttribute('src');
+  const url=new URL('index.html',location.href);
+  url.searchParams.set('verificar',Date.now());
+  let latest;
+  try {
+    const response=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(2500)});
+    if(response.ok) {
+      const html=new DOMParser().parseFromString(await response.text(),'text/html');
+      latest=html.querySelector('script[src^="app.js"]')?.getAttribute('src');
+    }
+  } catch {
+    // A loaded copy can still grade locally when the site is unreachable.
+  }
+  if(current&&latest&&current!==latest) {
+    throw new Error('Há uma versão mais recente do corretor. Recarregue a página e corrija os arquivos novamente antes de exportar.');
+  }
+}
+
 function showGrader() {
   $('view').innerHTML='<div class="layout"><form class="panel stack" id="grade-form"><h2>Arquivos da correção</h2>'+
     '<label>Cartões digitalizados<input id="scans" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" multiple required></label>'+
@@ -741,6 +760,8 @@ function showGrader() {
     status.textContent='Lendo arquivos…';
     result.innerHTML='';
     try {
+      await checkGraderVersion();
+      if(!form.isConnected) return;
       const parsed=parseKey(await readDoc(keyFile));
       const key=parsed.key;
       const c={a:parsed.a??a,half:parsed.half??half,n:key.length};
@@ -790,34 +811,46 @@ function renderResults(target,results,key,a,errors,people) {
       const id=row.person?.id;
       if(id) idCounts.set(id,(idCounts.get(id)||0)+1);
     }
-    let pending=false;
+    let pendingID=false;
+    let pendingAnswers=0;
     results.forEach((row,i)=>{
       const id=row.person?.id;
       const issue=row.requiresID&&!id?'Identificação pendente':idCounts.get(id)>1?'ID repetido':'';
-      if(!row.excluded&&issue) pending=true;
+      const review=flagged(row);
+      if(!row.excluded) {
+        if(issue) pendingID=true;
+        pendingAnswers+=review;
+      }
       summaries[i].textContent=(row.person?.name||'Cartão '+row.number)+(id?' · ID '+id:'')+
-        ' · '+score(row)+'/'+key.length+' acertos · '+flagged(row)+' para revisar'+
+        ' · '+score(row)+'/'+key.length+' acertos · '+review+' para revisar'+
         (row.excluded?' · Excluído do relatório':issue?' · '+issue:'');
     });
     const average=active.length?active.reduce((sum,item)=>sum+score(item),0)/active.length:0;
     target.querySelector('[data-average]').textContent=active.length+' cartão(ões) no relatório · média '+average.toLocaleString('pt-BR',{maximumFractionDigits:2})+'/'+key.length;
-    target.querySelector('[data-identity-status]').textContent=pending?
-      'Confira a digitalização dos cartões com identificação pendente ou repetida. Corrija o ID ou exclua o cartão do relatório para liberar a exportação.':'';
-    exportButtons.forEach(button=>button.disabled=!active.length||pending||exporting);
+    const notices=[];
+    if(pendingID) notices.push('Corrija os IDs pendentes ou repetidos, ou exclua os cartões correspondentes.');
+    if(pendingAnswers) notices.push('Confira as '+pendingAnswers+' marcação(ões) indicadas como Revisar antes de exportar.');
+    const partialPending=partialExport&&!partialExport.checked;
+    if(partialPending) notices.push('Há páginas ou arquivos sem correção. Corrija o lote novamente ou autorize a exportação parcial.');
+    target.querySelector('[data-review-status]').textContent=notices.join(' ');
+    exportButtons.forEach(button=>button.disabled=!active.length||pendingID||pendingAnswers>0||partialPending||exporting);
   }
   target.innerHTML=errors.map(message=>'<p class="error">'+esc(message)+'</p>').join('')+
-    (results.length?'<p class="meta" data-average></p><p class="error" data-identity-status role="status"></p><div class="stack">'+results.map((row,i)=>'<details><summary data-summary="'+i+'"></summary><p class="hint">'+esc(row.label)+'</p><label class="check"><input type="checkbox" data-exclude="'+i+'"> Excluir do relatório</label>'+
+    (results.length?'<p class="meta" data-average></p><p class="error" data-review-status role="status"></p><div class="stack">'+results.map((row,i)=>'<details><summary data-summary="'+i+'"></summary><p class="hint">'+esc(row.label)+'</p><label class="check"><input type="checkbox" data-exclude="'+i+'"> Excluir do relatório</label>'+
       '<label>ID do cartão<input type="text" autocomplete="off" data-card-id="'+i+'" value="'+esc(row.person?.id)+'"></label>'+
       '<details><summary>Ver cartão digitalizado</summary><img loading="lazy" src="'+row.scan.url+'" alt="Cartão digitalizado" width="'+row.scan.width+'" height="'+row.scan.height+'" style="max-width:100%;height:auto"></details>'+
       '<div class="fields scroll">'+row.answers.map((answer,j)=>'<label>Questão '+(j+1)+' · gabarito '+key[j]+'<select data-row="'+i+'" data-answer="'+j+'">'+
       ['', '?',...letters.slice(0,a)].map(v=>'<option value="'+v+'" '+(v===answer?'selected':'')+'>'+(v==='?'?'Revisar':v||'Em branco')+'</option>').join('')+'</select></label>').join('')+'</div></details>').join('')+
-      '</div><div class="actions"><button type="button" data-grade-export="xlsx" class="primary">Baixar Excel</button><button type="button" data-grade-export="list">Baixar lista PDF</button><button type="button" data-grade-export="report">Baixar relatório PDF</button></div><p class="hint" data-export-status role="status"></p>':'<p>Nenhum cartão pôde ser corrigido.</p>');
+      '</div>'+(errors.length?'<label class="check"><input type="checkbox" data-partial-export> Exportar somente as folhas corrigidas</label>':'')+
+      '<div class="actions"><button type="button" data-grade-export="xlsx" class="primary">Baixar Excel</button><button type="button" data-grade-export="list">Baixar lista PDF</button><button type="button" data-grade-export="report">Baixar relatório PDF</button></div><p class="hint" data-export-status role="status"></p>':'<p>Nenhum cartão pôde ser corrigido.</p>');
   if(!results.length) return;
   const summaries=[...target.querySelectorAll('[data-summary]')];
   const exportButtons=[...target.querySelectorAll('[data-grade-export]')];
+  const partialExport=target.querySelector('[data-partial-export]');
   let exporting=false;
   update();
   target.onchange=e=>{
+    if(e.target===partialExport) update();
     if(e.target.dataset.exclude!==undefined){
       results[Number(e.target.dataset.exclude)].excluded=e.target.checked;
       update();
@@ -845,6 +878,8 @@ function renderResults(target,results,key,a,errors,people) {
     status.className='hint';
     status.textContent='Preparando arquivo…';
     try {
+      await checkGraderVersion();
+      if(!status.isConnected) return;
       await exportGradeResult(button.dataset.gradeExport,rows,key,labels,a);
       status.textContent='Arquivo gerado.';
     } catch(error) {
