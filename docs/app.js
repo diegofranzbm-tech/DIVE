@@ -545,30 +545,47 @@ function parseKey(source) {
 
 function readMarkers(image, cut) {
   const {width:w,height:h,data}=image;
-  const dark=(x,y)=>{
-    const i=4*(Math.round(y)*w+Math.round(x));
-    return data[i]+data[i+1]+data[i+2]<330;
-  };
   const pageHeight=cut?halfHeight:297;
+  const markerWidth=4*w/210, markerHeight=4*h/pageHeight;
   const points=(cut?halfMarks:fiducials).map(([mx,my])=>{
     const cx=w*mx/210,cy=h*my/pageHeight;
-    const radius=Math.max(2,Math.round(w*.005));
-    const step=Math.max(1,Math.floor(radius/2));
+    const left=Math.max(0,Math.floor(cx-w*.055)),top=Math.max(0,Math.floor(cy-h*.055));
+    const width=Math.min(w,Math.ceil(cx+w*.055))-left;
+    const height=Math.min(h,Math.ceil(cy+h*.055))-top;
+    const ink=new Uint8Array(width*height);
+    for(let y=0;y<height;y++) for(let x=0;x<width;x++) {
+      const i=4*((top+y)*w+left+x);
+      ink[y*width+x]=data[i]+data[i+1]+data[i+2]<330;
+    }
     let best=null,bestRank=Infinity;
-    for(let y=Math.max(radius,Math.round(cy-h*.055));y<Math.min(h-radius,cy+h*.055);y+=step) {
-      for(let x=Math.max(radius,Math.round(cx-w*.055));x<Math.min(w-radius,cx+w*.055);x+=step) {
-        if(![-radius,0,radius].every(dy=>[-radius,0,radius].every(dx=>dark(x+dx,y+dy)))) continue;
-        const x0=x-Math.round(w*.014),x1=x+Math.round(w*.014);
-        const y0=y-Math.round(h*3/pageHeight),y1=y+Math.round(h*3/pageHeight);
-        let sx=0,sy=0,n=0;
-        for(let v=Math.max(y0,0);v<=Math.min(y1,h-1);v++) {
-          for(let u=Math.max(x0,0);u<=Math.min(x1,w-1);u++) if(dark(u,v)) {sx+=u;sy+=v;n++;}
+    const queue=new Int32Array(ink.length);
+    for(let start=0;start<ink.length;start++) {
+      if(!ink[start]) continue;
+      ink[start]=0;
+      queue[0]=start;
+      let count=1,sx=0,sy=0,minX=width,maxX=0,minY=height,maxY=0;
+      for(let read=0;read<count;read++) {
+        const i=queue[read],x=i%width,y=Math.floor(i/width);
+        sx+=x; sy+=y;
+        minX=Math.min(minX,x); maxX=Math.max(maxX,x);
+        minY=Math.min(minY,y); maxY=Math.max(maxY,y);
+        for(const next of [x>0?i-1:-1,x<width-1?i+1:-1,i-width,i+width]) {
+          if(ink[next]) {
+            ink[next]=0;
+            queue[count++]=next;
+          }
         }
-        const expected=w*h*16/(210*pageHeight);
-        if(n<expected*.45||n>expected*1.45) continue;
-        const rank=Math.abs(n/expected-1)+Math.hypot((sx/n-x)/w,(sy/n-y)/h)*20;
-        if(rank<bestRank){bestRank=rank;best=[sx/n,sy/n];}
       }
+      const bw=maxX-minX+1,bh=maxY-minY+1;
+      if(minX===0||minY===0||maxX===width-1||maxY===height-1) continue;
+      if(bw<markerWidth*.65||bw>markerWidth*1.45||bh<markerHeight*.65||bh>markerHeight*1.45) continue;
+      const density=count/(bw*bh);
+      // A finder pattern from the nearby QR has a hollow border. The fiducial is solid.
+      if(density<.75) continue;
+      const x=left+sx/count,y=top+sy/count;
+      const rank=Math.abs(bw/markerWidth-1)+Math.abs(bh/markerHeight-1)+
+        (1-density)+Math.hypot((x-cx)/w,(y-cy)/h)*10;
+      if(rank<bestRank){bestRank=rank;best=[x,y];}
     }
     return best;
   });
@@ -592,7 +609,9 @@ function scanPage(canvas,c) {
       if(Math.hypot(dx,dy)>r) continue;
       const [x,y]=point(bx+dx,by+dy);
       const i=4*(y*image.width+x);
-      if(image.data[i]+image.data[i+1]+image.data[i+2]<380) count++;
+      const red=image.data[i],green=image.data[i+1],blue=image.data[i+2];
+      // Luminance keeps dark blue pen detectable even when its blue channel is bright.
+      if(.299*red+.587*green+.114*blue<150) count++;
       total++;
     }
     return count/total;
@@ -603,6 +622,26 @@ function scanPage(canvas,c) {
     if(ranked[0][0]<.42||ranked[1][0]>.30||ranked[0][0]-ranked[1][0]<.22) return -2;
     return ranked[0][1];
   }
+  function readQR(left,top,width) {
+    const size=240;
+    const pixels=new Uint8ClampedArray(size*size*4);
+    let ink=0;
+    for(let y=0;y<size;y++) for(let x=0;x<size;x++) {
+      const [sx,sy]=point(left+x*width/size,top+y*width/size);
+      const src=4*(sy*image.width+sx),dest=4*(y*size+x);
+      const red=image.data[src]??255,green=image.data[src+1]??255,blue=image.data[src+2]??255;
+      pixels[dest]=red;
+      pixels[dest+1]=green;
+      pixels[dest+2]=blue;
+      pixels[dest+3]=255;
+      if(red+green+blue<330) ink++;
+    }
+    const hasInk=ink>size*size*.025;
+    const qr=hasInk&&typeof jsQR==='function'&&jsQR(pixels,size,size,{inversionAttempts:'dontInvert'});
+    let value='';
+    try {if(qr) value=decodeURIComponent(qr.data).trim();} catch { /* Leave malformed codes for review. */ }
+    return {value,hasInk};
+  }
   function readID(top) {
     const flags=range(5).filter(i=>fill(143+i*7,top+18.3,.7)>.8);
     if(flags.length===1) {
@@ -610,29 +649,23 @@ function scanPage(canvas,c) {
         const [x,y]=idBubble(col,d);
         return [x,y+top];
       }),.95));
-      return digits.every(n=>n>=0)?digits.join(''):'';
+      const id=digits.every(n=>n>=0)?digits.join(''):'';
+      return {id,needsID:!id&&digits.some(digit=>digit!==-1)};
     }
-    if(typeof jsQR!=='function') return '';
-    const size=240;
-    const pixels=new Uint8ClampedArray(size*size*4);
-    for(let y=0;y<size;y++) for(let x=0;x<size;x++) {
-      const [sx,sy]=point(138+x*46/size,top+20+y*46/size);
-      const src=4*(sy*image.width+sx),dest=4*(y*size+x);
-      pixels[dest]=image.data[src];
-      pixels[dest+1]=image.data[src+1];
-      pixels[dest+2]=image.data[src+2];
-      pixels[dest+3]=255;
-    }
-    const qr=jsQR(pixels,size,size,{inversionAttempts:'dontInvert'});
-    try {return qr?decodeURIComponent(qr.data):'';} catch {return '';}
+    const {value:id,hasInk}=readQR(138,top+20,46);
+    return {id,needsID:!id&&hasInk};
   }
-  const framed=!c.half && [100.5,257.5].every(y=>
+  const layout=!cut&&readQR(14.5,257,26.5).value.match(/^DIVE:(\d+):([3-5])$/);
+  if(layout&&(c.half||Number(layout[1])!==c.n||Number(layout[2])!==c.a)) {
+    throw new Error('o formato indicado no cartão diverge do gabarito. Confira o número de questões, alternativas e cartões por página.');
+  }
+  const framed=Boolean(layout)||(!c.half && [100.5,257.5].every(y=>
     [28,65,105,145,180].filter(x=>
-      [-.5,0,.5].some(offset=>fill(x,y+offset,.3)>.65)
+      [-1,-.5,0,.5,1].some(offset=>fill(x,y+offset,.3)>.65)
     ).length>=4
-  );
+  ));
   return range(c.half&&!cut?2:1).map(slot=>({
-    id:readID(framed?21:slot*halfHeight),
+    ...readID(framed?21:slot*halfHeight),
     answers:(framed?framedLocations(c.n,c.a):locations(c.n,c.a,c.half,slot)).map(({bubbles})=>{
       const index=marked(bubbles);
       return index===-1?'':index===-2?'?':letters[index];
@@ -668,6 +701,13 @@ async function* pages(file) {
       yield canvas;
     } finally {bitmap.close();}
   }
+}
+
+function participantForID(people,id) {
+  const exact=people.find(person=>person.id===id);
+  if(exact) return exact;
+  const numeric=/^\d+$/.test(id)?people.filter(person=>/^\d+$/.test(person.id)&&person.id.padStart(id.length,'0')===id):[];
+  return numeric.length===1?numeric[0]:{id};
 }
 
 function showGrader() {
@@ -718,60 +758,85 @@ function showGrader() {
             status.textContent='Processando '+label+'…';
             let detected;
             try {detected=scanPage(canvas,c);}
-            catch(err) {errors.push(label+': '+err.message);index+=c.half?2:1;continue;}
-            detected.forEach(({id,answers},j)=>{
+            catch(err) {
+              errors.push(label+': '+err.message);
+              index+=c.half&&canvas.width<=canvas.height*1.1?2:1;
+              continue;
+            }
+            detected.forEach(({id,needsID,answers},j)=>{
               const position=index++;
-              const exact=people.find(p=>p.id===id);
-              const numericMatches=id&&/^\d+$/.test(id)?people.filter(p=>/^\d+$/.test(p.id)&&p.id.padStart(id.length,'0')===id):[];
-              const person=id?(exact||(numericMatches.length===1?numericMatches[0]:{id})):people[position];
-              if(c.half&&j===1&&people.length&&index>people.length&&!answers.some(Boolean)) return;
+              const person=id?participantForID(people,id):needsID?undefined:people[position];
+              if(c.half&&j===1&&people.length&&index>people.length&&!id&&!needsID&&!answers.some(Boolean)) return;
               const scan=reportScan(canvas,c.half&&detected.length===2,j);
-              results.push({label:label+(c.half?' · cartão '+(j+1):''),number:position+1,person,answers,scan});
+              results.push({label:label+(c.half?' · cartão '+(j+1):''),number:position+1,person,requiresID:Boolean(id||needsID),answers,scan});
             });
           }
         } catch(err) {errors.push(file.name+': '+err.message);}
       }
       if(!form.isConnected) return;
       status.textContent=results.length+' cartão(ões) processado(s).';
-      renderResults(result,results,key,c.a,errors);
+      renderResults(result,results,key,c.a,errors,people);
     } catch(err) {status.className='error';status.textContent=err.message;}
     finally {button.disabled=false;}
   };
 }
-function renderResults(target,results,key,a,errors) {
+function renderResults(target,results,key,a,errors,people) {
   const score=row=>row.answers.filter((v,i)=>v===key[i]).length;
   const flagged=row=>row.answers.filter(v=>v==='?').length;
-  function update(i) {
-    const row=results[i];
-    target.querySelector('[data-summary="'+i+'"]').textContent=
-      (row.person?.name||'Cartão '+(i+1))+(row.person?.id?' · ID '+row.person.id:'')+' · '+score(row)+'/'+key.length+' acertos · '+flagged(row)+' para revisar';
-    const active=results.filter(item=>!item.excluded);
+  function update() {
+    const active=results.filter(row=>!row.excluded);
+    const idCounts=new Map();
+    for(const row of active) {
+      const id=row.person?.id;
+      if(id) idCounts.set(id,(idCounts.get(id)||0)+1);
+    }
+    let pending=false;
+    results.forEach((row,i)=>{
+      const id=row.person?.id;
+      const issue=row.requiresID&&!id?'Identificação pendente':idCounts.get(id)>1?'ID repetido':'';
+      if(!row.excluded&&issue) pending=true;
+      summaries[i].textContent=(row.person?.name||'Cartão '+row.number)+(id?' · ID '+id:'')+
+        ' · '+score(row)+'/'+key.length+' acertos · '+flagged(row)+' para revisar'+
+        (row.excluded?' · Excluído do relatório':issue?' · '+issue:'');
+    });
     const average=active.length?active.reduce((sum,item)=>sum+score(item),0)/active.length:0;
     target.querySelector('[data-average]').textContent=active.length+' cartão(ões) no relatório · média '+average.toLocaleString('pt-BR',{maximumFractionDigits:2})+'/'+key.length;
-    exportButtons.forEach(button=>button.disabled=!active.length||exporting);
+    target.querySelector('[data-identity-status]').textContent=pending?
+      'Confira a digitalização dos cartões com identificação pendente ou repetida. Corrija o ID ou exclua o cartão do relatório para liberar a exportação.':'';
+    exportButtons.forEach(button=>button.disabled=!active.length||pending||exporting);
   }
   target.innerHTML=errors.map(message=>'<p class="error">'+esc(message)+'</p>').join('')+
-    (results.length?'<p class="meta" data-average></p><div class="stack">'+results.map((row,i)=>'<details><summary data-summary="'+i+'"></summary><p class="hint">'+esc(row.label)+'</p><label class="check"><input type="checkbox" data-exclude="'+i+'"> Excluir do relatório</label>'+
+    (results.length?'<p class="meta" data-average></p><p class="error" data-identity-status role="status"></p><div class="stack">'+results.map((row,i)=>'<details><summary data-summary="'+i+'"></summary><p class="hint">'+esc(row.label)+'</p><label class="check"><input type="checkbox" data-exclude="'+i+'"> Excluir do relatório</label>'+
+      '<label>ID do cartão<input type="text" autocomplete="off" data-card-id="'+i+'" value="'+esc(row.person?.id)+'"></label>'+
+      '<details><summary>Ver cartão digitalizado</summary><img loading="lazy" src="'+row.scan.url+'" alt="Cartão digitalizado" width="'+row.scan.width+'" height="'+row.scan.height+'" style="max-width:100%;height:auto"></details>'+
       '<div class="fields scroll">'+row.answers.map((answer,j)=>'<label>Questão '+(j+1)+' · gabarito '+key[j]+'<select data-row="'+i+'" data-answer="'+j+'">'+
       ['', '?',...letters.slice(0,a)].map(v=>'<option value="'+v+'" '+(v===answer?'selected':'')+'>'+(v==='?'?'Revisar':v||'Em branco')+'</option>').join('')+'</select></label>').join('')+'</div></details>').join('')+
       '</div><div class="actions"><button type="button" data-grade-export="xlsx" class="primary">Baixar Excel</button><button type="button" data-grade-export="list">Baixar lista PDF</button><button type="button" data-grade-export="report">Baixar relatório PDF</button></div><p class="hint" data-export-status role="status"></p>':'<p>Nenhum cartão pôde ser corrigido.</p>');
   if(!results.length) return;
+  const summaries=[...target.querySelectorAll('[data-summary]')];
   const exportButtons=[...target.querySelectorAll('[data-grade-export]')];
   let exporting=false;
-  results.forEach((_,i)=>update(i));
+  update();
   target.onchange=e=>{
     if(e.target.dataset.exclude!==undefined){
-      const i=Number(e.target.dataset.exclude);
-      results[i].excluded=e.target.checked;
-      update(i);
+      results[Number(e.target.dataset.exclude)].excluded=e.target.checked;
+      update();
+    }
+    if(e.target.dataset.cardId!==undefined){
+      const row=results[Number(e.target.dataset.cardId)];
+      const id=e.target.value.trim();
+      row.person=id?participantForID(people,id):undefined;
+      e.target.value=row.person?.id||'';
+      update();
     }
     if(e.target.dataset.answer!==undefined){
       const i=Number(e.target.dataset.row);
       results[i].answers[Number(e.target.dataset.answer)]=e.target.value;
-      update(i);
+      update();
     }
   };
   exportButtons.forEach(button=>button.onclick=async ()=>{
+    if(button.disabled) return;
     const rows=results.filter(row=>!row.excluded).map(row=>({...row,answers:[...row.answers],points:score(row)}));
     const labels=['grade-school','grade-course','grade-exam'].map(id=>$(id).value.trim());
     const status=target.querySelector('[data-export-status]');
@@ -787,7 +852,7 @@ function renderResults(target,results,key,a,errors) {
       status.textContent=error.message;
     } finally {
       exporting=false;
-      if(status.isConnected) update(0);
+      if(status.isConnected) update();
     }
   });
 }
