@@ -1,0 +1,61 @@
+:root {
+  color-scheme: dark;
+  --ink: #edf6ff;
+  --muted: #a9bcd3;
+  --paper: #080e19;
+  --line: #2b4260;
+  --surface: #101d31;
+  --surface-alt: #162945;
+  --accent: #72e4ed;
+  --accent-ink: #041723;
+  --navy: #142b47;
+  --blue: #8ab9ff;
+  --green: #72e4ed;
+  --amber: #ffd38e;
+  --grid: linear-gradient(#7aa8e412 1px, transparent 1px),
+    linear-gradient(90deg, #7aa8e412 1px, transparent 1px);
+  --galaxy: radial-gradient(ellipse at 90% 0%, #263b68 0, transparent 55%),
+    linear-gradient(120deg, #102640, #13192e);
+}
+html { background: var(--paper); }
+body, body.yuri-market {
+  background: radial-gradient(ellipse at 90% 0%, #27356260, transparent 52%),
+    var(--grid), var(--paper);
+  background-size: auto, 38px 38px, 38px 38px, auto;
+  color: var(--ink);
+  font-family: system-ui, sans-serif;
+}
+body::before { background-image: none; }
+.radar-brand, .yuri-travel .hero, .yuri-market main > header, .yuri-products .hero {
+  background-image: var(--galaxy);
+  background-size: cover;
+}
+.radar-brand .brand span { color: var(--accent); }
+.radar-tabs a { border-radius: 8px; }
+.radar-tabs a[aria-current="page"] { box-shadow: 0 0 22px #72e4ed2e; }
+h1, #apartmentsView .stat strong { font-family: system-ui, sans-serif; }
+.topbar { background: #080e19e8; border-bottom-color: var(--line); }
+.brandmark, .metric-icon { color: var(--accent); background: #12364b; border-color: var(--line); box-shadow: 0 0 20px #72e4ed28; }
+.toplink, .period-tab { color: var(--muted); }
+.toplink:hover, .toplink.active, .eyebrow, .course-pct, .table-progress-value, .discipline-pct { color: var(--accent); text-shadow: none; }
+.select, .button, .week-nav button, .search { background: var(--paper); color: var(--ink); border-color: var(--line); }
+.select option { background: var(--surface); }
+.button:hover, .week-nav button:hover { background: var(--surface-alt); border-color: var(--accent); box-shadow: none; }
+.button.primary, .button.primary:hover { background: linear-gradient(115deg, #72e4ed, #8ab9ff); border-color: var(--accent); color: var(--accent-ink); box-shadow: 0 0 20px #72e4ed2a; }
+.period-tabs, .course, .day-card, .month-day, .week-empty, .contact-card, .weather-widget {
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--ink);
+}
+.period-tab.active, .course:hover, .course.active, .day-card.today { background: var(--surface-alt); border-color: var(--accent); color: var(--accent); box-shadow: none; }
+.metric, .panel { background: var(--surface); border-color: var(--line); box-shadow: none; }
+.metric-label, .course-type, .open-link, .contact-disc, .footer, .table-wrap th { color: var(--muted); border-color: var(--line); }
+.metric-value, .panel-title, .month-day-number { color: var(--ink); text-shadow: none; }
+.badge, .duty-chip, .toast { background: #163747; color: #a3f4f8; border-color: var(--line); }
+.badge.soon { background: #48361f; color: #ffd38e; }
+.duty-chip.standby { background: #2c2b51; color: #ddd4ff; }
+.lesson-chip { border-color: var(--accent); }
+.progress-line { background: var(--surface-alt); }
+.progress-line span, .month-bar-fill { background: linear-gradient(90deg, #72e4ed, #83a7ff); box-shadow: none; }
+.month-value, .contact-meta a { color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent) !important; outline-offset: 3px; }

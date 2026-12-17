@@ -1,0 +1,135 @@
+#serviceGeneratorView .generator-form {
+  display: grid;
+  gap: 16px;
+}
+
+#serviceGeneratorView .generator-form fieldset {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  margin: 0;
+  padding: 12px;
+}
+
+#serviceGeneratorView :is(.generator-roster, .generator-actions, .generator-sources) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+}
+
+#serviceGeneratorView .generator-roster label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+#serviceGeneratorView .generator-rule {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr 1fr 1fr auto;
+  align-items: end;
+  gap: 8px;
+  margin: 8px 0;
+}
+
+#serviceGeneratorView .generator-rule label {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+#serviceGeneratorView .generator-rule .button {
+  max-width: 100%;
+  min-width: 0;
+}
+
+#serviceGeneratorView :is(.generator-sources a, .generator-label) {
+  color: #aaffb5;
+}
+
+#generatorResult {
+  margin-top: 16px;
+}
+
+
+#generatorStatus:empty {
+  display: none;
+}
+
+@media (max-width: 850px) {
+  #serviceGeneratorView .generator-rule {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 420px) {
+  #serviceGeneratorView .generator-rule {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+body:has(#serviceGeneratorView:not([hidden])) #weatherWidget {
+  display: none;
+}
+
+.generator-layout {
+  margin-bottom: 12px;
+}
+
+.generator-calendar-scroll {
+  overflow: auto;
+  padding-bottom: 5px;
+}
+
+.generator-calendar-scroll .month-grid {
+  min-width: 650px;
+}
+
+.generator-calendar-scroll .month-day[aria-hidden="true"] {
+  visibility: hidden;
+}
+
+.generator-calendar-scroll .duty-chip {
+  overflow-wrap: anywhere;
+}
+
+.generator-count-heading {
+  margin-top: 20px;
+}
+
+.generator-counters :is(th, td) {
+  text-align: center;
+}
+
+.generator-counters tr > :first-child {
+  text-align: left;
+}
+
+.generator-counters thead tr:first-child th {
+  color: #aaffb5;
+}
+
+.generator-counters tfoot {
+  font-weight: 750;
+}
+
+.generator-counter-controls {
+  margin-top: 8px;
+}
+
+#serviceGeneratorView .generator-month-only {
+  min-width: 0;
+}
+
+@media (max-width: 700px) {
+  #generatorResult > .panel-head {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  #generatorResult .generator-actions button {
+    min-height: 39px;
+    height: auto;
+    white-space: normal;
+  }
+}
