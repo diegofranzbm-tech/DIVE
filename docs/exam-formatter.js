@@ -327,8 +327,11 @@ function arrangeExam(questions,shuffleQuestions,shuffleAlternatives,previous) {
   };
 }
 
-function formattedExamKey(questions) {
-  return questions.map(q=>q.number+'. '+q.answer).join('\n')+'\n';
+function formattedExamKey(questions,details) {
+  const metadata=Object.entries(details).filter(([,value])=>value)
+    .map(([field,value])=>'# '+field+': '+value);
+  const answers=questions.map(q=>q.number+'. '+q.answer);
+  return [...metadata,...answers].join('\n')+'\n';
 }
 
 function examFileLabel(value) {
@@ -338,19 +341,22 @@ function examFileLabel(value) {
     .replace(/\uFFFD$/,'').replace(/[. ]+$/g,'');
 }
 
-async function exportExamZIP(pdf,questions,name) {
+async function exportExamZIP(pdf,questions,name,details) {
   const zip=new JSZip();
   zip.file('Prova - '+name+'.pdf',pdf);
-  zip.file('Gabarito - '+name+'.txt',formattedExamKey(questions));
+  zip.file('Gabarito - '+name+'.txt',formattedExamKey(questions,details));
   save('Prova - '+name+'.zip',await zip.generateAsync({type:'blob',compression:'DEFLATE'}),'application/zip');
 }
 
 function showWordFormatter() {
   $('view').innerHTML='<div class="layout"><form id="word-exam" class="panel stack">'+
+    '<h2>Dados da avaliação</h2>'+
+    '<label>Título da prova<input id="word-title" maxlength="100" value="Avaliação"></label>'+
+    '<div class="fields"><label>Professor(a)<input id="word-teacher" maxlength="120" autocomplete="name"></label>'+
+    '<label>Turma ou curso<input id="word-class" maxlength="100"></label></div>'+
+    '<div class="fields"><label>Disciplina<input id="word-subject" maxlength="100"></label>'+
+    '<label>Data de aplicação<input id="word-date" type="date"></label></div>'+
     '<label>Arquivo da prova (.txt ou .docx)<input id="word-file" type="file" accept=".txt,.docx" required></label>'+
-    '<label>Título<input id="word-title" maxlength="120" value="Avaliação"></label>'+
-    '<label>Professor(a)<input id="word-teacher" maxlength="120"></label>'+
-    '<label>Turma<input id="word-class" maxlength="120"></label>'+
     '<details><summary>Como preparar o arquivo</summary><p>Inicie cada questão com <code>[question 1]</code> em uma linha própria. Antes das alternativas, use <code>[alternatives]</code> ou <code>[alternatives2]</code> para duas colunas. Inicie cada alternativa com <code>-</code> e marque a correta com <code>+</code>.</p></details>'+
     '<label class="check"><input id="word-shuffle-questions" type="checkbox"> Embaralhar questões</label>'+
     '<label class="check"><input id="word-shuffle-options" type="checkbox"> Embaralhar alternativas</label>'+
@@ -376,7 +382,15 @@ function showWordFormatter() {
     event.preventDefault();
     const file=fileInput.files[0];
     if(!file) return;
-    const labels=['word-title','word-teacher','word-class'].map(id=>$(id).value.trim());
+    const title=$('word-title').value.trim()||'Avaliação';
+    const date=$('word-date').value.split('-').reverse().join('/');
+    const details={
+      'Prova':title,
+      'Professor(a)':$('word-teacher').value.trim(),
+      'Turma':$('word-class').value.trim(),
+      'Disciplina':$('word-subject').value.trim(),
+      'Data de aplicação':date
+    };
     const shuffleQuestions=shuffleQuestionsInput.checked;
     const shuffleAlternatives=shuffleOptionsInput.checked;
     const mode=JSON.stringify([shuffleQuestions,shuffleAlternatives]);
@@ -410,22 +424,25 @@ function showWordFormatter() {
         if(!questions.length||questions.length>100||(!isText&&questions.some(q=>!q.answer))) throw new Error('Use [question] e [alternatives] ou numere as questões. Para gerar um gabarito, indique cada resposta com “Resposta: A”.');
       }
       const arranged=arrangeExam(questions,shuffleQuestions,shuffleAlternatives,orders.get(mode));
-      questions=arranged.questions;
+      questions=arranged.questions.map((question,index)=>({...question,number:index+1}));
       if(!form.isConnected) return;
       const hasKey=questions.every(q=>q.answer);
       status.textContent=hasKey?'Gerando a prova e o gabarito…':'Gerando a prova em PDF…';
+      const nextVersion=version+1;
+      if(shuffled) details['Versão']=String(nextVersion);
+      const labels=[title,...Object.entries(details).slice(1)
+        .filter(([,value])=>value).map(([field,value])=>field+': '+value)];
       const pages=await paginateExam(preview,questions,labels);
       if(!form.isConnected) return;
       const pdf=await formattedExamPDF(pages);
       if(!form.isConnected) return;
-      const nextVersion=version+1;
       const suffix=shuffled?' - versão '+nextVersion:'';
-      const name=[examFileLabel(labels[0])||'Avaliação',examFileLabel(labels[2])].filter(Boolean).join(' - ')+suffix;
+      const name=[examFileLabel(title)||'Avaliação',examFileLabel(details['Turma'])].filter(Boolean).join(' - ')+suffix;
       const pdfName='Prova - '+name+'.pdf';
       if(hasKey) {
         await library('vendor/exam/jszip.js');
         if(!form.isConnected) return;
-        await exportExamZIP(pdf,questions,name);
+        await exportExamZIP(pdf,questions,name,details);
         pdfButton.onclick=()=>save(pdfName,pdf,'application/pdf');
         pdfButton.hidden=false;
       } else save(pdfName,pdf,'application/pdf');
