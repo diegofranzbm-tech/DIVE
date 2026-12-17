@@ -540,7 +540,11 @@ function parseKey(source) {
   if(!key.length||key.length>100||key.some(v=>!(/^[A-E]$/).test(v))) {
     throw new Error('Use uma sequência de A a E ou linhas como 1,A e 2,B.');
   }
-  return {key,a:meta?Number(meta[1]):null,half:meta?meta[2]==='2':null};
+  const details={};
+  for(const [,field,value] of source.matchAll(/^# (Turma|Prova|Disciplina): ([^\r\n]+)$/gm)) {
+    details[field]=value.trim();
+  }
+  return {key,a:meta?Number(meta[1]):null,half:meta?meta[2]==='2':null,details};
 }
 
 function readMarkers(image, cut) {
@@ -749,6 +753,7 @@ function showGrader() {
   const status=$('grade-status');
   const result=$('grade-results');
   const button=$('grade-start');
+  const filledFromKey=new Map();
   form.onsubmit=async e=>{
     e.preventDefault();
     const files=[...$('scans').files];
@@ -766,6 +771,16 @@ function showGrader() {
       const key=parsed.key;
       const c={a:parsed.a??a,half:parsed.half??half,n:key.length};
       if((c.half&&c.n>30)||key.some(v=>!letters.slice(0,c.a).includes(v))) throw new Error('Confira o número de alternativas e o formato de página no gabarito.');
+      for(const [id,value] of [
+        ['grade-course',parsed.details['Turma']],
+        ['grade-exam',parsed.details['Prova']||parsed.details['Disciplina']]
+      ]) {
+        const field=$(id);
+        if(!field.value.trim()||field.value===filledFromKey.get(id)) {
+          field.value=(value||'').slice(0,field.maxLength);
+          filledFromKey.set(id,field.value);
+        }
+      }
       const people=savedPeople||await participants(roster);
       await library('jsqr.js');
       const results=[],errors=[];
@@ -898,11 +913,16 @@ function showTutorial() {
 
 function route(){
   const requested=location.hash.slice(1);
+  if(requested==='ensino') {
+    location.replace('ensino/');
+    return;
+  }
   const page=Object.hasOwn(views,requested)?requested:'folhas';
   const [title,description]=views[page];
   $('title').textContent=title;
   $('description').textContent=description;
-  $('crumb').textContent=(page==='tutorial'?'Ajuda':page==='corretor'?'Avaliações':'Ferramentas')+' / '+title;
+  const section={tutorial:'Ajuda',corretor:'Avaliações'}[page]||'Ferramentas';
+  $('crumb').textContent=section+' / '+title;
   document.querySelectorAll('nav a').forEach(a=>{
     if(a.hash==='#'+page) a.setAttribute('aria-current','page');
     else a.removeAttribute('aria-current');
